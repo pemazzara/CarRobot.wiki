@@ -112,6 +112,6 @@ class SensorFusion {
 7. CASOS DE USO
 
 1. Usuario quiere control manual: BLE → ESP32 → Arduino
-2. Modo autónomo: VL53L0X → ESP32 (lógica) → Arduino
+2.  Modo autónomo: VL53L0X → ESP32 (lógica) → Arduino
 3. Obstáculo repentino: Sonar → Arduino (parada local)
 4. Emergencia: Cualquier componente → EMERGENCY_STOP
