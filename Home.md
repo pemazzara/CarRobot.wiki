@@ -1,8 +1,8 @@
 Welcome to the Ble-i2c-CarControl wiki!
-Proyecto para controlar un carro mediante un desarrollo en capas. 
-Capa 1: Manejo directo de motores mediante Arduino usando un driver L298N.
-Capa 2: Control inteligente con un esp32 que se comunica por i2c con la capa 1 y por BLE con la capa 3.
-Capa 3: Celular Android que envía por BLE los comandos de un operador humano.
+Proyecto para controlar un carro mediante un desarrollo en capas: 
+* Capa 1: Manejo directo de motores mediante Arduino usando un driver L298N.
+* Capa 2: Control inteligente con un esp32 que se comunica por i2c con la capa 1 y por BLE con la capa 3.
+* Capa 3: Celular Android que envía por BLE los comandos de un operador humano.
 
 🎯 ARQUITECTURA PROPUESTA
 
