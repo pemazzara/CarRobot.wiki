@@ -109,7 +109,7 @@ class SensorFusion {
 · 🧠 Inteligencia: ESP32 toma decisiones complejas
 · 📱 Flexibilidad: Celular puede anular autonomía
 
-7. CASOS DE USO
+CASOS DE USO
 
 1. Usuario quiere control manual: BLE → ESP32 → Arduino
 2.  Modo autónomo: VL53L0X → ESP32 (lógica) → Arduino
