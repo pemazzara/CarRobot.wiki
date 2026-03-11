@@ -1,10 +1,12 @@
-Welcome to the Ble-i2c-CarControl wiki!
+Welcome to the CarRobot>  wiki!
 Proyecto para controlar un carro mediante un desarrollo en capas: 
+
+🎯 Primera Etapa (Temprana)
 * Capa 1: Manejo directo de motores mediante Arduino usando un driver L298N.
 * Capa 2: Control inteligente con un esp32 que se comunica por i2c con la capa 1 y por BLE con la capa 3.
-* Capa 3: Celular Android que envía por BLE los comandos de un operador humano.
+* Capa 3: Celular Android que envía por BLE los comandos simples de un operador humano.
 
-🎯 ARQUITECTURA PROPUESTA
+ ARQUITECTURA PROPUESTA
 
 1. PRIORIDADES (de mayor a menor)
 1.1	EMERGENCY_STOP (desde cualquier fuente)
@@ -29,78 +31,18 @@ Proyecto para controlar un carro mediante un desarrollo en capas:
 - Fusión de datos sensoriales
 - Decisiones de alto nivel
 
+🎯 Segunta Etapa:
+* Capa 1: Manejo directo de motores mediante ESP32 usando un driver L298N.
+* Capa 2: Control inteligente con un esp32 que se comunica por SPI con la capa 1 y por BLE con la capa 3.
+* Capa 3: Celular Android que envía por BLE los comandos estructurados de un operador humano.
+
 3. FLUJO DE DECISIONES
+Etapa 1:
 CELULAR (BLE) → ESP32 (decisión) → ARDUINO (ejecución)
                ↑
 VL53L0X (3x) → ESP32 (lógica autónoma) → ARDUINO  
                ↓
 SONAR (backup) → ARDUINO (seguridad local)
-
-4. IMPLEMENTACIÓN EN CÓDIGO
-
-Arduino (ejecutor): codigo. cpp
-void handleCommand(byte command) {
-  switch(command) {
-    case CMD_EMERGENCY_STOP:    // Prioridad 1
-      emergencyStop();
-      break;
-    case CMD_MANUAL_FORWARD:    // Prioridad 2 (desde BLE)
-      executeManualMovement(FORWARD);
-      break;
-    case CMD_AUTO_NAVIGATE:     // Prioridad 3 (lógica ESP32)
-      executeAutonomousCommand();
-      break;
-  }
-}
-
-void loop() {
-  // Prioridad 4: Seguridad local con sonar
-  if (sonarDetectsObstacle() && !inEmergencyStop) {
-    avoidObstacleLocal(); // Solo si no hay comandos de alto nivel
-  }
-}
-
-ESP32 (cerebro): codigo.cpp
-void decideAction() {
-  // Leer todos los sensores
-  int front = vl53l0xFront.read();
-  int left = vl53l0xLeft.read(); 
-  int right = vl53l0xRight.read();
-  
-  // 1. Verificar emergencias
-  if (front < EMERGENCY_DISTANCE) {
-    sendToArduino(CMD_EMERGENCY_STOP);
-    return;
-  }
-  // 2. Si hay comando BLE activo, priorizar
-  if (bleCommandActive) {
-    sendToArduino(bleCommand);
-    return;
-  }  
-  // 3. Lógica autónoma basada en VL53L0X
-  NavigationDecision decision = calculateBestPath(front, left, right);
-  sendToArduino(decision.command);
-  // 4. Enviar datos sensoriales a celular
-  sendToPhone(front, left, right);
-}
-
-5. ESTRATEGIA DE FUSIÓN SENSORIAL
-`cpp
-// ESP32 toma la decisión final fusionando:
-class SensorFusion {
-  bool isManualMode() { return bleCommandActive; }
-  bool shouldEmergencyStop(int frontDist) {
-    return frontDist < 10cm; // Parada inmediata
-  }
-  
-  Command calculateAutonomousMove(int front, int left, int right) {
-    if (front > 30cm) return CMD_FORWARD;
-    if (left > right && left > 20cm) return CMD_LEFT;
-    if (right > left && right > 20cm) return CMD_RIGHT;
-    return CMD_BACKWARD;
-  }
-}
-
 6. VENTAJAS DE ESTA ARQUITECTURA
 
 · 🔒 Seguridad: Múltiples niveles de protección
@@ -115,3 +57,36 @@ CASOS DE USO
 2.  Modo autónomo: VL53L0X → ESP32 (lógica) → Arduino
 3. Obstáculo repentino: Sonar → Arduino (parada local)
 4. Emergencia: Cualquier componente → EMERGENCY_STOP
+
+ETAPA 2
+ESP32 Master (Cerebro)-> Bus SPI -> ESP33 Slave (Ejecutor)
+
+🔄 Sistema en Lazo Cerrado
+┌─────────┐     ┌─────────┐     ┌─────────┐
+│   r(k)  │───▶│   PID   │────▶│ Planta  │────▶ x₂(k)
+│ (Master)│     │         │     │ (Robot) │
+└─────────┘     └─────────┘     └─────────┘
+                     ▲                │
+                     │                │
+                     └────────────────┘
+
+Queremos controlar un carro de dos ruedas a través de las variables PWM, que regula la velocidad de los motores (en consecuencia su ángulo de giro) y la medida de los tiempos de vuelo de las ondas generadas por un sensor ultrasónico.
+Usamos la teoría de modelos. La realidad tiene dimensiones, pero nuestro modelo se basa en números puros. Por ejemplo, estamos usando PWM en lugar de corriente en los motores y esa corriente es la que determina la velocidad de giro. 
+
+Control de las velocidades de los motores.-
+
+Dado que la velocidad del sonido se puede considerar constante para nuestro entorno de operación y la distancia es directamente proporcional al tiempo de vuelo estrictamente no sería necesario multiplicar los tiempos para obtener distancias. En teoría, podemos trabajar directamente con los tiempos y evitar la conversión a milímetros. La fórmula básica es:
+distancia = (velocidad_sonido * tiempo_vuelo) / 2
+Si velocidad_sonido es constante, entonces: distancia ∝ tiempo_vuelo
+Por lo tanto, el tiempo es una representación escalada de la distancia. Cualquier algoritmo que use distancias puede usar tiempos aplicando el factor de escala correspondiente.
+
+Control del ángulo de giro del robot
+Si tenemos en cuenta que el ángulo de giro es función de la diferencia de los PWM izquierda y derecha, midiendo las distancias sucesivas en dos medidas veo si la distancia aumenta significa que debo girar en sentido contrario
+Modelado matemático de la búsqueda de ángulo óptimo
+Lo que has descubierto es un observador de gradiente para el sistema:
+Estado: ángulo actual (desconocido) Observación: distancia al obstáculo Perturbación: pequeño cambio en ángulo Objetivo: maximizar distancia (alejarse) o minimizar (acercarse perpendicularmente)
+Este es un enfoque de control sin modelo que complementa perfectamente tu PID de velocidad.
+Para incorporar la búsqueda del ángulo apropiado en tu modelo de espacio de estados, necesitamos extender el vector de estado para incluir la orientación y la dinámica de exploración.
+
+
+
