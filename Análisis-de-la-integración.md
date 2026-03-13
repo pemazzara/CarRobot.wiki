@@ -1,4 +1,34 @@
+## Análisis de la integración
 
+Aquí detallo un análisis de la integración y un par de "puntos de fricción" que podríamos encontrar:
+
+1. El Puente de Datos (SPI Frame)
+La forma en que empaquetamos los datos en prepareResponse es muy segura frente a problemas de alineación de memoria (padding).
+
+Lo bueno: El uso de avel_scaled_low/high y error_scaled_low/high evita que el compilador inserte bytes "fantasma" entre campos, algo que suele romper las comunicaciones SPI.
+
+Observación sobre a_vel: En txFrame.payload.a_vel estamos enviando el valor absoluto y usando el status (bit 5) para el signo. Es una solución ingeniosa, aunque podríamos simplemente usar un int16_t directamente si el Master sabe interpretarlo.
+
+Checksum: En entornos con motores (que generan mucho ruido electromagnético), el checksum es la única garantía de que el robot no reciba un comando de "giro a la izquierda a máxima potencia" por un bit corrupto.
+
+2. Sincronización de Tiempos (El "Lazo de Control")
+Hay una coincidencia crítica en el código:
+
+GradientAligner: Espera 200ms para actualizar.
+
+navigationTask: Tiene un vTaskDelay de 200ms.
+
+Análisis: Esto significa que el robot toma una decisión de navegación 5 veces por segundo. Para un robot que se mueve a velocidad lenta (speed = 200), es suficiente. Sin embargo, si planeas subir la velocidad, este lazo de 5Hz (200ms) se sentirá un poco "lento" o "borracho".
+
+Tip de optimización: Podríamos bajar el delay de navigationTask a 50ms (20Hz) para que el comando SPI se refresque más seguido, manteniendo el filtro interno de 200ms dentro del GradientAligner. Así, la respuesta a obstáculos será más ágil aunque el cálculo del gradiente sea pausado.
+
+3. El Vector de Estado en Acción (x)
+Si quisiéramos mapear el código al vector x que discutimos al principio, así es como fluye la información ahora:
+
+x1(Distancia): Viene de s_data.distance, viaja por SPI y llega al Master.
+x2(Velocidad): Es el avel_scaled que envíamos.
+x3(Ángulo): Es el optimal_angle que calcula el Master y le devuelve al Slave.
+x4(Gradiente): Es el delta_distance interno de la clase GradientAligner
 // En sensorRead_Task:
 void sensorRead_Task(void *pvParameters) {
     while(1) {
