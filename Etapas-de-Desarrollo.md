@@ -1,5 +1,3 @@
-## ETAPAS DE DESARROLLO
-
 ## 🎯 Primera Etapa
 En una primera instancia desarrollamos una aplicación simple como para un juego.
 
