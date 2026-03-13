@@ -177,9 +177,6 @@ SONAR (backup) → ARDUINO (seguridad local)
 
 ESP32 Master (Cerebro)-> Bus SPI -> ESP33 Slave (Ejecutor)
 
-🔄 Sistema en Lazo Cerrado
-![alt](url)
-
 ### Control de las velocidades de los motores.-
 
 Dado que la velocidad del sonido se puede considerar constante para nuestro entorno de operación y la distancia es directamente proporcional al tiempo de vuelo estrictamente no sería necesario multiplicar los tiempos para obtener distancias. En teoría, podemos trabajar directamente con los tiempos y evitar la conversión a milímetros. La fórmula básica es:
