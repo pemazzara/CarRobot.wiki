@@ -186,10 +186,10 @@ Por lo tanto, el tiempo es una representación escalada de la distancia. Cualqui
 ### Control del ángulo de giro del robot
 Si tenemos en cuenta que el ángulo de giro es función de la diferencia de los PWM izquierda y derecha, midiendo las distancias sucesivas en dos medidas veo si la distancia aumenta significa que debo girar en sentido contrario
 Modelado matemático de la búsqueda de ángulo óptimo
-Lo que has descubierto es un observador de gradiente para el sistema:
+Lo que hemos descubierto es un observador de gradiente para el sistema:
 Estado: ángulo actual (desconocido) Observación: distancia al obstáculo Perturbación: pequeño cambio en ángulo Objetivo: maximizar distancia (alejarse) o minimizar (acercarse perpendicularmente)
-Este es un enfoque de control sin modelo que complementa perfectamente tu PID de velocidad.
-Para incorporar la búsqueda del ángulo apropiado en tu modelo de espacio de estados, necesitamos extender el vector de estado para incluir la orientación y la dinámica de exploración.
+Este es un enfoque de control sin modelo que complementa perfectamente el PID de velocidad.
+Para incorporar la búsqueda del ángulo apropiado en el modelo de espacio de estados, necesitamos extender el vector de estado para incluir la orientación y la dinámica de exploración.
 
 class GradientAligner:
 La clase GradientAligner es una implementación pragmática y muy efectiva de lo que en computación llamamos un algoritmo de "Hill Climbing" (Ascenso de Colinas).
