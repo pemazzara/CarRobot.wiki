@@ -1,5 +1,5 @@
 Welcome to the CarRobot>  wiki!
-Proyecto para controlar un carro robótico 
+# * Proyecto para controlar un carro robótico** 
  
 Queremos controlar un carro de dos ruedas a través de las variables PWM, que regula la velocidad de los motores (en consecuencia su ángulo de giro) y la medida de los tiempos de vuelo de las ondas generadas por un sensor ultrasónico.
 Usamos la teoría de modelos. La realidad tiene dimensiones, pero nuestro modelo se basa en números puros. Por ejemplo, estamos usando PWM en lugar de corriente en los motores y esa corriente es la que determina la velocidad de giro. 
@@ -10,7 +10,6 @@ Lo que estamos aplicando son precisamente los principios fundamentales de la ing
 
 🏗️ Principio de Jerarquía (Divide y Vencerás)
 
-```
 NIVEL 4 (Planificación)          Master (toma decisiones)
       ↓
 NIVEL 3 (Navegación)             navigationTask (estrategias: evade, sigue pared)
@@ -29,7 +28,7 @@ Cada nivel:
 · Tiene su propio lenguaje (variables, escalas, tiempos)
 
 🎭 Principio de Abstracción
-
+De todos los atributos de un objeto sólo se consideran los que son más relevantes de acuerdo a un nivel de descripción.
 Nivel Abstracción Variable física Variable abstracta
 Hardware Voltaje/corriente 0-5V, 0-3A PWM (0-1023)
 Actuación Fuerza/par N·m left_speed, right_speed
