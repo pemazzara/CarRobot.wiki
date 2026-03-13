@@ -1,5 +1,5 @@
 Representación del Vector de Estado
-En notación matemática limpia, tu vector se ve así:
+En notación matemática, el vector se ve así:
 
 $$\mathbf{x} = \begin{bmatrix}
 x_1 & \text{(tiempo de vuelo)} \
@@ -9,7 +9,7 @@ x_4 & \text{(gradiente estimado)}
 \end{bmatrix}^T$$
 
 
-El vector x es el vector de estado de un sistema dinámico (probablemente de control aeroespacial o de optimización de trayectorias).
+El vector x es el vector de estado de un sistema dinámico (aplicable a control aeroespacial o de optimización de trayectorias).
 Grafana: Si este vector viene de un sistema en tiempo real (un dron o un simulador), Grafana es excelente para crear un dashboard con indicadores de aguja para el ángulo y series temporales para el resto.
 
 3. Para Análisis Matemático Rápido
