@@ -133,6 +133,7 @@ La clase GradientAligner es una implementación pragmática y muy efectiva de lo
 
 Hemos traducido la teoría matemática a una lógica de "ensayo y error" que es perfecta para un sistema embebido porque no requiere cálculos de punto flotante pesados ni derivadas complejas.
 
+## Análisis del código 
 Haremos un pequeño análisis de cómo el código se conecta con el vector de estado y un par de sugerencias para que no "vibre" cuando encuentre el ángulo óptimo:
 
 ### 1. Conexión con el Modelo Matemático
