@@ -1,12 +1,14 @@
 Welcome to the CarRobot>  wiki!
-# * Proyecto para controlar un carro robótico** 
- 
+# Proyecto para controlar un carro robótico  
+
+## OBJETIVO
 Queremos controlar un carro de dos ruedas a través de las variables PWM, que regula la velocidad de los motores (en consecuencia su ángulo de giro) y la medida de los tiempos de vuelo de las ondas generadas por un sensor ultrasónico.
 Usamos la teoría de modelos. La realidad tiene dimensiones, pero nuestro modelo se basa en números puros. Por ejemplo, estamos usando PWM en lugar de corriente en los motores y esa corriente es la que determina la velocidad de giro. 
 
+## METODOLOGIA
 Lo que estamos usando para reducir la complejidad del problema son los principios de jerarquía y abstracción. La jerarquía, que se basa en el concepto de "divide y reinarás". Dividir pero no de cualquier manera, sino de forma jerárquica. Cada nivel de jerarquía utiliza un principio de abstracción acorde a sus objetivos. Cómo reducir el manejo del motor al uso de pwm, la digitalización de las variables continuas. El uso de las matemáticas permite abstraer los algoritmos de control y los métodos de cálculo con un lenguaje preciso. 
 Es la esencia de la ingeniería de sistemas complejos.
-Lo que estamos aplicando son precisamente los principios fundamentales de la ingeniería de control y la arquitectura de sistemas. Permíteme formalizar tu brillante observación:
+Lo que estamos aplicando son precisamente los principios fundamentales de la ingeniería de control y la arquitectura de sistemas. Permíteme formalizar los objetivos:
 
 🏗️ Principio de Jerarquía (Divide y Vencerás)
 
@@ -19,7 +21,6 @@ NIVEL 2 (Control cinemático)     SpeedController (PID de velocidad)
 NIVEL 1 (Actuación)              MotorControl (PWM, dirección)
       ↓
 NIVEL 0 (Hardware)               Motores físicos
-```
 
 Cada nivel:
 
@@ -28,8 +29,8 @@ Cada nivel:
 · Tiene su propio lenguaje (variables, escalas, tiempos)
 
 🎭 Principio de Abstracción
-De todos los atributos de un objeto sólo se consideran los que son más relevantes de acuerdo a un nivel de descripción.
-Nivel Abstracción Variable física Variable abstracta
+De todos los atributos de un objeto sólo se consideran los que son más relevantes a un nivel de descripción.
+Nivel Abstracción: Variable física Variable abstracta
 Hardware Voltaje/corriente 0-5V, 0-3A PWM (0-1023)
 Actuación Fuerza/par N·m left_speed, right_speed
 Control Velocidad m/s avel (0-1)
