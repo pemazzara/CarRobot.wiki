@@ -43,3 +43,5 @@ Esta es la parte más crítica. Cuando cierras el lazo (retroalimentación), el 
 4. La **Ecuación Característica** define si este ciclo se estabiliza o se rompe.
 
 Lo que necesitamos saber es cómo se calculan los valores de $K_p, K_i, K_d$ para que el sistema sea estable, y ver cómo pasar esto a código de programación.
+
+Siguiente [Modelo matemático](https://github.com/pemazzara/CarRobot/wiki/Modelo-matem%C3%A1tico) 
