@@ -59,3 +59,6 @@ SONAR (backup) → ARDUINO (seguridad local)
 * Capa 3: Celular Android que envía por BLE los comandos estructurados de un operador humano.
 
 ESP32 Master (Cerebro)-> Bus SPI -> ESP33 Slave (Ejecutor)
+
+Siguiente [Concepto Matematico](https://github.com/pemazzara/CarRobot/wiki/Concepto-Matematico) 
+
