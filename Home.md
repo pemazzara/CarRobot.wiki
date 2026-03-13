@@ -112,3 +112,5 @@ Estamos aplicando:
 Esto es lo que se encara en ingeniería de sistemas.
 Este enfoque no solo resuelve este robot actual, sino que es la base para diseñar cualquier sistema complejo, desde un smartphone hasta una nave espacial.
 
+Siguiente Etapas de desarrollo 
+
