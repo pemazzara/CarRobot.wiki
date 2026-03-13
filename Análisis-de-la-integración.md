@@ -95,4 +95,16 @@ if (abs(sensorData.tofFront - sensorData.sonarDistance) > 200) {
     // Hay una discrepancia grave entre sensores. 
     // Reducir velocidad de exploración (x2) por seguridad.
     command.speed = 100; 
-}
+} 
+
+Tenemos una configuración de Fusión de Sensores. Al combinar la "vista de túnel" (precisión láser de los TOF) con la "vista de cono" (eco del ultrasonido), el robot tiene una percepción del entorno mucho más rica.
+
+1. El riesgo de la "Carrera de Datos" (Race Condition)
+En FreeRTOS, el patrón que usamos puede causar perdidas de datos del Sonar si el SPI recibe un paquete justo en medio de tu lectura y escritura:
+La solución:
+En lugar de una cola para almacenar el estado, usamos una Estructura Global Protegida por Mutex. Pero dado que tienemos datos de dos fuentes (Local y SPI), lo más limpio es esto:
+
+C++
+// En el Master, una variable global protegida
+SensorData_t globalSensorData;
+SemaphoreHandle_t sensorMutex;
