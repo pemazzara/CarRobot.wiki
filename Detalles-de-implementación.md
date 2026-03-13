@@ -1,4 +1,4 @@
-### 1. La implementación sigue un patrón de diseño profesional (separación de responsabilidades entre sensado, control y actuadores). Estamos usando un **controlador de velocidad incremental**, lo cual es excelente para evitar saltos bruscos en los motores.
+1. La implementación sigue un patrón de diseño profesional (separación de responsabilidades entre sensado, control y actuadores). Estamos usando un **controlador de velocidad incremental**, lo cual es excelente para evitar saltos bruscos en los motores.
 
 ```cpp
 void SpeedController::setTargetFromMaster(const ControlCommand_t& cmd) {
