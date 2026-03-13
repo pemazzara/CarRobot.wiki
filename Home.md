@@ -178,13 +178,7 @@ SONAR (backup) → ARDUINO (seguridad local)
 ESP32 Master (Cerebro)-> Bus SPI -> ESP33 Slave (Ejecutor)
 
 🔄 Sistema en Lazo Cerrado
-┌─────────┐     ┌─────────┐     ┌─────────┐
-│   r(k)  │───▶│   PID   │────▶│ Planta  │────▶ x₂(k)
-│ (Master)│     │         │     │ (Robot) │
-└─────────┘     └─────────┘     └─────────┘
-                     ▲                │
-                     │                │
-                     └────────────────┘
+![alt](url)
 
 ### Control de las velocidades de los motores.-
 
