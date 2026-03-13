@@ -115,7 +115,7 @@ Este enfoque no solo resuelve este robot actual, sino que es la base para diseñ
 
 ## ETAPAS DE DESARROLLO
 
-🎯 ### Primera Etapa (Temprana)
+🎯 ## Primera Etapa
 En una primera instancia desarrollamos una aplicación simple como para un juego.
 
 * Capa 1: Manejo directo de motores mediante Arduino usando un driver L298N.
