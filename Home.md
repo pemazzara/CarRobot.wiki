@@ -1,6 +1,10 @@
 Welcome to the CarRobot>  wiki!
-Proyecto para controlar un carro mediante un desarrollo en capas: 
+Proyecto para controlar un carro robótico 
+ 
+Queremos controlar un carro de dos ruedas a través de las variables PWM, que regula la velocidad de los motores (en consecuencia su ángulo de giro) y la medida de los tiempos de vuelo de las ondas generadas por un sensor ultrasónico.
+Usamos la teoría de modelos. La realidad tiene dimensiones, pero nuestro modelo se basa en números puros. Por ejemplo, estamos usando PWM en lugar de corriente en los motores y esa corriente es la que determina la velocidad de giro. 
 
+ desarrollo en capas:
 🎯 Primera Etapa (Temprana)
 * Capa 1: Manejo directo de motores mediante Arduino usando un driver L298N.
 * Capa 2: Control inteligente con un esp32 que se comunica por i2c con la capa 1 y por BLE con la capa 3.
@@ -70,8 +74,7 @@ ESP32 Master (Cerebro)-> Bus SPI -> ESP33 Slave (Ejecutor)
                      │                │
                      └────────────────┘
 
-Queremos controlar un carro de dos ruedas a través de las variables PWM, que regula la velocidad de los motores (en consecuencia su ángulo de giro) y la medida de los tiempos de vuelo de las ondas generadas por un sensor ultrasónico.
-Usamos la teoría de modelos. La realidad tiene dimensiones, pero nuestro modelo se basa en números puros. Por ejemplo, estamos usando PWM en lugar de corriente en los motores y esa corriente es la que determina la velocidad de giro. 
+
 
 Control de las velocidades de los motores.-
 
