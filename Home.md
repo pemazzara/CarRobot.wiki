@@ -115,7 +115,7 @@ Este enfoque no solo resuelve este robot actual, sino que es la base para diseñ
 
 ## ETAPAS DE DESARROLLO
 
-🎯 ## Primera Etapa
+## 🎯 Primera Etapa
 En una primera instancia desarrollamos una aplicación simple como para un juego.
 
 * Capa 1: Manejo directo de motores mediante Arduino usando un driver L298N.
@@ -170,7 +170,7 @@ SONAR (backup) → ARDUINO (seguridad local)
 · 📱 Flexibilidad: Celular puede anular autonomía
 
 
-🎯 ## Segunta Etapa: Robot tipo industrial.
+## 🎯 Segunta Etapa: Robot tipo industrial.
 * Capa 1: Manejo directo de motores mediante ESP32 usando un driver L298N.
 * Capa 2: Control inteligente con un esp32 que se comunica por SPI con la capa 1 y por BLE con la capa 3.
 * Capa 3: Celular Android que envía por BLE los comandos estructurados de un operador humano.
