@@ -279,96 +279,9 @@ El Slave usa su PID de velocidad y la función setPWM(pwm, angle) que vimos para
 El Toque de "Exploración" (β⋅η)
 Para evitar que el robot se quede atrapado en una pared que parece infinita, podrías añadir una pequeña probabilidad de "giro loco":
 
-C++
-if (random(0, 100) < 5) { // 5% de probabilidad de explorar
-    last_angle += random(-15, 15); 
-}
-Esto es el término de ruido η que mencionaste. Ayuda a que el robot "mire a los lados" de vez en cuando por si hay un camino mejor.
-
-txFrame.payload.error_scaled_high = (error_scaled >> 8) & 0xFF;
-
-        }
-
-       
-
-        if (motor_controller->getTargetLeft() == 0 && motor_controller->getTargetRight() == 0) {
-
-            txFrame.payload.status |= 0x01; // Bit 0: motores parados
-
-        }
-
-    } else {
-
-        txFrame.payload.status = 0x80; // Error: No vinculado o no inicializado
-
-    }
-
-
-
-    // 3. Sensores
-
-    if (sensor_manager != nullptr && sensor_manager->initialized) {
-
-        SonarSensorData_t s_data;
-
-        if (sensor_manager->getLatestSonarData(s_data)) {
-
-            txFrame.payload.distance = s_data.distance;
-
-            txFrame.payload.a_vel = (uint16_t)(s_data.a_vel < 0 ? -s_data.a_vel : s_data.a_vel); // valor absoluto de la velocidad
-
-            // Opcional: indicar dirección en el campo status
-
-            // Dirección: bit 5 = 1 si acercándose (avel negativo)
-
-            if (s_data.a_vel < 0) { txFrame.payload.status |= 0x20; // Bit 5 = acercándose
-
-            } else { txFrame.payload.status &= ~0x20; // limpiar bit (opcional)
-
-            }
-
-            if (s_data.distance > 0 && s_data.distance < 50) txFrame.payload.status |= 0x04; // Bit 4: Obstáculo Ultra-cercano
-
-            if (!s_data.sensor_ok) txFrame.payload.status |= 0x08; // Bit 3: Error de hardware Sonar
-
-        }
-
-    } else {
-
-        txFrame.payload.distance = 0xFFFF;
-
-        txFrame.payload.status |= 0x08;
-
-    }
-
-
-
-    // 4. Checksum y Copia a memoria DMA
-
-    txFrame.checksum = calcularChecksum((void*)&txFrame, sizeof(SPIResponseFrame_t) - 2);
-
-    if (spi_tx_buffer != nullptr) {
-
-        memcpy(spi_tx_buffer, &txFrame, sizeof(SPIResponseFrame_t));
-
-    }
-
-
-
-    xSemaphoreGive(response_mutex);
-
-} ... void navigationTask(void *pvParameters) {
-
-    GradientAligner aligner;
-
-   
-
-    while(1) {
-
-
 Esta arquitectura ya tiene "cara y ojos". Has implementado un sistema robusto de intercambio de datos donde el Slave actúa como el sistema sensorial/motor (el sistema nervioso periférico) y el Master como el centro de mando (el cerebro).
 
-Aquí te detallo un análisis de tu integración y un par de "puntos de fricción" que podrías encontrar:
+Aquí detallo un análisis de la integración y un par de "puntos de fricción" que podrías encontrar:
 
 1. El Puente de Datos (SPI Frame)
 La forma en que empaquetas los datos en prepareResponse es muy segura frente a problemas de alineación de memoria (padding).
