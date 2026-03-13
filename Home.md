@@ -197,16 +197,3 @@ Para evitar que el robot se quede atrapado en una pared que parece infinita, pod
 
 Esta arquitectura ya tiene "cara y ojos". Has implementado un sistema robusto de intercambio de datos donde el Slave actúa como el sistema sensorial/motor (el sistema nervioso periférico) y el Master como el centro de mando (el cerebro).
 
-
-Tenemos una configuración de Fusión de Sensores. Al combinar la "vista de túnel" (precisión láser de los TOF) con la "vista de cono" (eco del ultrasonido), el robot tiene una percepción del entorno mucho más rica.
-
-1. El riesgo de la "Carrera de Datos" (Race Condition)
-En FreeRTOS, el patrón que usamos puede causar perdidas de datos del Sonar si el SPI recibe un paquete justo en medio de tu lectura y escritura:
-La solución:
-En lugar de una cola para almacenar el estado, usamos una Estructura Global Protegida por Mutex. Pero dado que tienemos datos de dos fuentes (Local y SPI), lo más limpio es esto:
-
-C++
-// En el Master, una variable global protegida
-SensorData_t globalSensorData;
-SemaphoreHandle_t sensorMutex;
-
