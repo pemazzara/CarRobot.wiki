@@ -10,7 +10,7 @@ Lo que estamos usando para reducir la complejidad del problema son los principio
 Esta es la esencia de la ingeniería de sistemas complejos.
 Lo que estamos aplicando son precisamente los principios fundamentales de la ingeniería de control y la arquitectura de sistemas. Permíteme formalizar los objetivos:
 
-🏗️ ### Principio de Jerarquía (Divide y Vencerás)
+### 🏗️ Principio de Jerarquía (Divide y Vencerás)
 
 NIVEL 4 (Planificación)          Master (toma decisiones)
       ↓
@@ -27,7 +27,7 @@ Cada nivel:
 · Provee servicios abstractos al nivel superior
 · Tiene su propio lenguaje (variables, escalas, tiempos)
 
-🎭 ### Principio de Abstracción
+### 🎭 Principio de Abstracción
 De todos los atributos de un objeto sólo se consideran los que son más relevantes a un nivel dado de descripción.
 Nivel Abstracción  Variable física                     Variable abstracta
 Hardware           Voltaje/corriente 0-5V, 0-3A        PWM (0-1023)
@@ -36,7 +36,7 @@ Control            Velocidad m/s                       avel (0-1)
 Navegación         Comportamiento "acercarse a pared"  target_avel, target_angle
 Planificación      "explorar habitación"               secuencia de comandos
 
-📐 ### Digitalización (Discretización)
+### 📐 Digitalización (Discretización)
 
 Variable continua        Variable digital
      t [s]      ──►    k [muestras]
