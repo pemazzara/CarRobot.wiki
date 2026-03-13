@@ -2,6 +2,17 @@ Esta es una aplicación fascinante de **control avanzado y optimización en tiem
 
 ### 1. Control de Velocidad ($x_2$ y PWM)
 
+📐 Definición del Sistema en Espacio de Estados
+
+```
+Variables de estado:
+x₁ = tiempo_vuelo [μs]      (posición en el espacio de señales)
+x₂ = velocidad_adimensional  (Δtiempo/Δt)
+
+Vector de estado:
+x = [x₁, x₂]ᵀ
+```
+
 🎛️ Ecuaciones de Estado
 
 ```
