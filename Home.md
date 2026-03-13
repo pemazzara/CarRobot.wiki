@@ -135,7 +135,7 @@ Hemos traducido la teoría matemática a una lógica de "ensayo y error" que es 
 
 Haremos un pequeño análisis de cómo el código se conecta con el vector de estado y un par de sugerencias para que no "vibre" cuando encuentre el ángulo óptimo:
 
-1. ### Conexión con el Modelo Matemático
+### 1. Conexión con el Modelo Matemático
 Lo que hemos programado es la versión discreta de la ecuación que vimos:
 
 El Gradiente (x4): El delta_distance es la aproximación del gradiente.
@@ -144,7 +144,7 @@ La Tasa de Aprendizaje (α): Es el ANGLE_STEP. Un paso de 5° es una tasa de apr
 
 La Decisión: Usamos el signo del gradiente para decidir la dirección. Si la recompensa (distancia) es positiva, mantienes el rumbo; si es negativa, cambias.
 
-2. ### Observaciones Técnicas (Mejoras de Robustez)
+### 2. Observaciones Técnicas (Mejoras de Robustez)
 
 A. El problema de la "Oscilación de Pico"
 Con un ANGLE_STEP fijo de 5°, cuando el robot encuentre el ángulo de máxima distancia, hará esto:
@@ -162,7 +162,7 @@ Estamos guardando last_distance cada 200ms. Si el robot gira sobre su propio eje
 
 Recomendación: Debemos asegúrarnos de que la velocidad de giro del motor sea proporcional a este tiempo de 200ms.
 
-3. ### Versión Optimizada (Añadiendo el Gradiente Proporcional)
+### 3. Versión Optimizada (Añadiendo el Gradiente Proporcional)
 Si quieremos que el movimiento sea más fluido (que el robot se oriente suavemente en lugar de a saltos de 5°), podríamos modificar la lógica de decisión así:
 
 C++
