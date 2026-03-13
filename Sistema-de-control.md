@@ -1,0 +1,84 @@
+### Control de las velocidades de los motores.-
+
+Dado que la velocidad del sonido se puede considerar constante para nuestro entorno de operación y la distancia es directamente proporcional al tiempo de vuelo estrictamente no sería necesario multiplicar los tiempos para obtener distancias. En teoría, podemos trabajar directamente con los tiempos y evitar la conversión a milímetros. La fórmula básica es:
+distancia = (velocidad_sonido * tiempo_vuelo) / 2
+Si velocidad_sonido es constante, entonces: distancia ∝ tiempo_vuelo
+Por lo tanto, el tiempo es una representación escalada de la distancia. Cualquier algoritmo que use distancias puede usar tiempos aplicando el factor de escala correspondiente.
+
+### Control del ángulo de giro del robot
+Si tenemos en cuenta que el ángulo de giro es función de la diferencia de los PWM izquierda y derecha, midiendo las distancias sucesivas en dos medidas veo si la distancia aumenta significa que debo girar en sentido contrario
+Modelado matemático de la búsqueda de ángulo óptimo
+Lo que hemos descubierto es un observador de gradiente para el sistema:
+Estado: ángulo actual (desconocido) Observación: distancia al obstáculo Perturbación: pequeño cambio en ángulo Objetivo: maximizar distancia (alejarse) o minimizar (acercarse perpendicularmente)
+Este es un enfoque de control sin modelo que complementa perfectamente el PID de velocidad.
+Para incorporar la búsqueda del ángulo apropiado en el modelo de espacio de estados, necesitamos extender el vector de estado para incluir la orientación y la dinámica de exploración.
+
+class GradientAligner:
+La clase GradientAligner es una implementación pragmática y muy efectiva de lo que en computación llamamos un algoritmo de "Hill Climbing" (Ascenso de Colinas).
+
+Hemos traducido la teoría matemática a una lógica de "ensayo y error" que es perfecta para un sistema embebido porque no requiere cálculos de punto flotante pesados ni derivadas complejas.
+
+## Análisis del código 
+Haremos un pequeño análisis de cómo el código se conecta con el vector de estado y un par de sugerencias para que no "vibre" cuando encuentre el ángulo óptimo:
+
+### 1. Conexión con el Modelo Matemático
+Lo que hemos programado es la versión discreta de la ecuación que vimos:
+
+El Gradiente (x4): El delta_distance es la aproximación del gradiente.
+
+La Tasa de Aprendizaje (α): Es el ANGLE_STEP. Un paso de 5° es una tasa de aprendizaje fija.
+
+La Decisión: Usamos el signo del gradiente para decidir la dirección. Si la recompensa (distancia) es positiva, mantienes el rumbo; si es negativa, cambias.
+
+### 2. Observaciones Técnicas (Mejoras de Robustez)
+
+A. El problema de la "Oscilación de Pico"
+Con un ANGLE_STEP fijo de 5°, cuando el robot encuentre el ángulo de máxima distancia, hará esto:
+
+Se pasa 5° a la derecha → La distancia baja.
+
+Cambia dirección → Se pasa 5° a la izquierda → La distancia baja.
+
+El robot se quedará "tiritando" (oscilando) en el ángulo óptimo.
+
+Sugerencia: Podríamos implementar un paso variable (como un verdadero gradiente descendente). Si delta_distance es muy grande, te mueves 5°. Si es muy pequeño, te mueves solo 1° o 2°.
+
+B. El "Punto Ciego" del Historial
+Estamos guardando last_distance cada 200ms. Si el robot gira sobre su propio eje muy rápido, 200ms puede ser mucho tiempo y podríamos estar comparando distancias de ángulos muy lejanos.
+
+Recomendación: Debemos asegúrarnos de que la velocidad de giro del motor sea proporcional a este tiempo de 200ms.
+
+### 3. Versión Optimizada (Añadiendo el Gradiente Proporcional)
+Si quieremos que el movimiento sea más fluido (que el robot se oriente suavemente en lugar de a saltos de 5°), podríamos modificar la lógica de decisión así:
+
+C++
+// 3. Lógica de decisión Proporcional
+if (abs(delta_distance) < 5) {
+    // Estamos muy cerca del óptimo, no mover o mover mínimo
+} else {
+    // El paso de ángulo depende de qué tan rápido está cambiando la distancia
+    // Esto es: x3(k+1) = x3(k) + alpha * gradiente
+    int16_t adaptive_step = constrain(abs(delta_distance) / 10, 1, ANGLE_STEP);
+    
+    if (delta_distance > 0) {
+        last_angle += search_direction * adaptive_step;
+    } else {
+        search_direction = -search_direction;
+        last_angle += search_direction * adaptive_step;
+    }
+}
+### 4. ¿Cómo se ve esto en el sistema completo?
+El objeto GradientAligner vive en el Master y el flujo será:
+
+* El Slave envía la distancia_filtrada al Master por SPI.
+
+* El Master llama a aligner.computeAngle(distancia_filtrada).
+
+* El Master le devuelve al Slave el nuevo target_angle.
+
+* El Slave usa su PID de velocidad y la función setPWM(pwm, angle) que vimos para ejecutar el giro.
+
+El Toque de "Exploración" (β⋅η)
+Para evitar que el robot se quede atrapado en una pared que parece infinita, podrías añadir una pequeña probabilidad de "giro loco":
+
+Esta arquitectura ya tiene "cara y ojos". Has implementado un sistema robusto de intercambio de datos donde el Slave actúa como el sistema sensorial/motor (el sistema nervioso periférico) y el Master como el centro de mando (el cerebro).
