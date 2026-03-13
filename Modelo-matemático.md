@@ -71,4 +71,5 @@ x_1(k)_{filtrado} = 0.7 \cdot x_1(k) + 0.3 \cdot x_1(k-1)
 ```
 
 Esto evitará que el robot dé giros bruscos por un falso eco del sensor ultrasónico. ¿Te gustaría que profundizáramos en cómo programar la parte del "ruido de exploración" ($\beta \cdot \eta$) para que no sea errático?
+
 Siguiente [Detalles de la implementación](https://github.com/pemazzara/CarRobot/wiki/Detalles-de-implementaci%C3%B3n) 
