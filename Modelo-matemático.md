@@ -1,10 +1,41 @@
 Esta es una aplicación fascinante de **control avanzado y optimización en tiempo real** para robótica móvil. Tienes un sistema donde el nivel bajo (motores) se controla con un PID y el nivel alto (navegación) se controla con un Gradiente Estocástico.
 
+### 1. Control de Velocidad ($x_2$ y PWM)
+
+🎛️ Ecuaciones de Estado
+
+```
+x₁(k+1) = x₁(k) + T·x₂(k) + w₁    [Evolución temporal]
+x₂(k+1) = f(u(k), x₂(k)) + w₂      [Dinámica de velocidad]
+
+donde:
+T = período de muestreo [ms]
+u = PWM aplicado [0-1023]
+w₁, w₂ = ruido del proceso
+```
+
+📊 Modelo de Observación (Sonar)
+
+```
+y₁(k) = x₁(k) + v₁                    [Medición de tiempo]
+y₂(k) = (x₁(k) - x₁(k-1))/T + v₂      [Velocidad derivada]
+
+donde:
+v₁, v₂ = ruido de medición
+```
+
+🎯 Ley de Control (PID como caso particular)
+
+```
+u(k) = Kp·e(k) + Ki·Σe(i) + Kd·(e(k)-e(k-1))
+
+donde:
+e(k) = r(k) - x₂(k)      [error de velocidad]
+r(k) = referencia (target_avel del Master)
+```
 Aquí tienes cómo aterrizar estos conceptos matemáticos a la implementación práctica:
 
 ---
-
-### 1. Control de Velocidad ($x_2$ y PWM)
 
 Para controlar los motores (0-1023) basándote en la velocidad detectada por el HC-SR04:
 
