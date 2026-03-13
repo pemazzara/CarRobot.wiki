@@ -61,6 +61,9 @@ Las matemáticas nos dan:
 2. Controladores:
    ```math
    u_k = K_p e_k + K_i \sum e_k + K_d (e_k - e_{k-1})  \quad \text{(PID)}
+O la transformada z:
+$$G_c(z) = K_p + K_i \frac{z}{z-1} + K_d \frac{z-1}{z}$$
+
    ```
 3. Observadores:
    ```math
