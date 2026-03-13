@@ -8,68 +8,12 @@ x_3 & \text{(ángulo actual)} \
 x_4 & \text{(gradiente estimado)}
 \end{bmatrix}^T$$
 
-Conversación con Gemini
-Has dicho
-\mathbf{x} = \begin{bmatrix}
 
-x_1 & \text{(tiempo de vuelo)} \\
-
-x_2 & \text{(velocidad adimensional)} \\
-
-x_3 & \text{(ángulo actual)} \\
-
-x_4 & \text{(gradiente estimado)}
-
-\end{bmatrix}^T ... Con qué herramienta puedo ver esto?
-
-Gemini ha dicho
-Ese vector x que presentas parece el vector de estado de un sistema dinámico (probablemente de control aeroespacial o de optimización de trayectorias). Como tiene 4 dimensiones, "verlo" no es tan simple como mirar una foto, sino que depende de qué quieras analizar.
-
-Aquí tienes las mejores herramientas según lo que necesites hacer:
-
-1. Para Simulación y Control (El estándar de ingeniería)
-Si estás diseñando el algoritmo que usa este vector, estas son las opciones pesadas:
-
-MATLAB / Simulink: Es la herramienta reina para esto. Puedes usar bloques de "Scope" para ver cómo evoluciona cada variable en el tiempo o el "Phase Plane" para ver cómo interactúan dos variables (por ejemplo, velocidad vs. ángulo).
-
-Python (Control Library + Matplotlib): Si prefieres el código abierto, la librería control y matplotlib te permiten graficar la evolución temporal de x 
-1
-
- ,x 
-2
-
- ,x 
-3
-
- ,x 
-4
-
- .
-
-Tip: Para "ver" las 4 dimensiones a la vez, se suelen usar gráficos de subplots (uno para cada variable) o animaciones donde el ángulo y la velocidad se ven reflejados en un icono en movimiento.
-
-2. Para Visualización de Datos e Interactividad
-Si ya tienes los datos y quieres explorarlos:
-
-Plotly (Python/JS): Te permite crear gráficos 3D interactivos. Podrías mapear (x 
-1
-
- ,x 
-2
-
- ,x 
-3
-
- ) en los ejes y usar el color de los puntos para representar el gradiente estimado (x 
-4
-
- ).
-
+El vector x es el vector de estado de un sistema dinámico (probablemente de control aeroespacial o de optimización de trayectorias).
 Grafana: Si este vector viene de un sistema en tiempo real (un dron o un simulador), Grafana es excelente para crear un dashboard con indicadores de aguja para el ángulo y series temporales para el resto.
 
 3. Para Análisis Matemático Rápido
 WolframAlpha / Mathematica: Si solo quieres ver el comportamiento teórico de la función que define a x, puedes meter las ecuaciones directamente para obtener retratos de fase.
-
 ¿Cómo se suele representar esto visualmente?
 Para que un humano lo entienda de un vistazo, no se mira el vector crudo, sino su comportamiento:
 
@@ -93,16 +37,6 @@ Nota rápida: Si estás intentando visualizar la optimización (el gradiente x
 4
 
  ), lo más útil suele ser un gráfico de convergencia, donde ves cómo ese valor tiende a cero a medida que el tiempo de vuelo o la velocidad se ajustan al valor óptimo.
-
-¿Tienes ya una serie de datos recolectados en un archivo (como un CSV) o estás empezando a programar el modelo matemático desde cero? Podría ayudarte con un pequeño script de Python para graficarlo si lo necesitas.
-
-Has dicho
-No quiero graficarlo, sólo que parecía una notación matemática en latex que no se ve bien en pantalla , solo quiero visualizalo mejor
-
-Gemini ha dicho
-¡Ah, entiendo perfectamente! Leer código LaTeX crudo es como tratar de leer Matrix sin el monitor adecuado.
-
-Si lo que buscas es simplemente una forma clara de leer esa información sin que parezca una sopa de letras, aquí te presento el vector renderizado correctamente y desglosado para que sea legible:
 
 Representación del Vector de Estado
 En notación matemática limpia, tu vector se ve así:
@@ -142,9 +76,7 @@ T
   al final significa Transpuesta. En matemáticas, los vectores suelen escribirse de arriba hacia abajo (en columna), pero para ahorrar espacio en los libros se escriben de lado (en fila) y se les pone esa T para indicar que, técnicamente, "deberían estar de pie".
 Para explicar estos tres pilares del control digital, lo mejor es verlos como una conversación entre el "cerebro" (el controlador), el "cuerpo" (la planta) y el "equilibrio" (la ecuación característica).
 
-Aquí tienes el desglose de cada parte para que no parezcan solo letras y potencias de $z$:
-
----
+Ecuaciones claves del sistema:
 
 ### 1. El Controlador PID: $G_c(z)$ (El Cerebro)
 
@@ -188,4 +120,4 @@ Esta es la parte más crítica. Cuando cierras el lazo (retroalimentación), el 
 3. La **Salida** de la planta se resta del objetivo para generar un nuevo error.
 4. La **Ecuación Característica** define si este ciclo se estabiliza o se rompe.
 
-¿Te gustaría que te ayude a ver cómo se calculan los valores de $K_p, K_i, K_d$ para que el sistema sea estable, o prefieres ver cómo pasar esto a código de programación?
+Lo que necesitamos saber es cómo se calculan los valores de $K_p, K_i, K_d$ para que el sistema sea estable, y ver cómo pasar esto a código de programación.
