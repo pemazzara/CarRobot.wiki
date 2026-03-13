@@ -1,44 +1,4 @@
 Representación del Vector de Estado
-En notación matemática, el vector se ve así:
-
-$$\mathbf{x} = \begin{bmatrix}
-x_1 & \text{(tiempo de vuelo)} \
-x_2 & \text{(velocidad adimensional)} \
-x_3 & \text{(ángulo actual)} \
-x_4 & \text{(gradiente estimado)}
-\end{bmatrix}^T$$
-
-
-El vector x es el vector de estado de un sistema dinámico (aplicable a control aeroespacial o de optimización de trayectorias).
-Grafana: Si este vector viene de un sistema en tiempo real (un dron o un simulador), Grafana es excelente para crear un dashboard con indicadores de aguja para el ángulo y series temporales para el resto.
-
-3. Para Análisis Matemático Rápido
-WolframAlpha / Mathematica: Si solo quieres ver el comportamiento teórico de la función que define a x, puedes meter las ecuaciones directamente para obtener retratos de fase.
-¿Cómo se suele representar esto visualmente?
-Para que un humano lo entienda de un vistazo, no se mira el vector crudo, sino su comportamiento:
-
-Variable	Tipo de Visualización
-x 
-1
-
-  (Tiempo)	Eje horizontal (X) en casi todos los gráficos.
-x 
-2
-
-  y x 
-3
-
- 	Un gráfico de Trayectoria o Retrato de Fase.
-x 
-4
-
-  (Gradiente)	Un mapa de calor o un vector (flecha) que indica la dirección de cambio.
-Nota rápida: Si estás intentando visualizar la optimización (el gradiente x 
-4
-
- ), lo más útil suele ser un gráfico de convergencia, donde ves cómo ese valor tiende a cero a medida que el tiempo de vuelo o la velocidad se ajustan al valor óptimo.
-
-Representación del Vector de Estado
 En notación matemática limpia, tu vector se ve así:
 
 $$\mathbf{x} = \begin{bmatrix}
@@ -47,7 +7,6 @@ x_2 & \text{(velocidad adimensional)} \
 x_3 & \text{(ángulo actual)} \
 x_4 & \text{(gradiente estimado)}
 \end{bmatrix}^T$$
-
 ¿Qué significa esto en "cristiano"?
 Para que no tengas que descifrar la fórmula, aquí tienes el desglose directo de qué es cada componente de tu variable x:
 
