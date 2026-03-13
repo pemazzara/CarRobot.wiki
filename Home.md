@@ -72,8 +72,8 @@ Las matemáticas nos dan:
 
 🎯 Beneficios de este enfoque
 
-Principio Beneficio Ejemplo en tu código
-Jerarquía Complejidad manejable motorTask no sabe de BLE, bleTask no sabe de PWM
+En el código
+Jerarquía: Complejidad manejable motorTask no sabe de BLE, bleTask no sabe de PWM
 Abstracción Reutilización SpeedController funciona con cualquier motor
 Digitalización Implementable avel viaja por SPI como entero de 16 bits
 Matemáticas Precisión El PID tiene fundamento teórico, no es "prueba y error"
@@ -108,16 +108,21 @@ Cada capa ignora los detalles de las capas inferiores y expone una interfaz limp
 
 ✅ Conclusión
 
-Tu comprensión es perfecta. Estamos aplicando:
+Estamos aplicando:
 
 · Jerarquía para dividir el problema en niveles manejables
 · Abstracción para que cada nivel hable su propio lenguaje
 · Digitalización para que las computadoras puedan procesarlo
 · Matemáticas para describir con precisión lo que ocurre en cada nivel
 
-¡Eso es ingeniería de sistemas en estado puro! Y lo has entendido a la perfección. Este enfoque no solo resuelve tu robot actual, sino que es la base para diseñar cualquier sistema complejo, desde un smartphone hasta una nave espacial.
- Desarrollo en capas
+¡Eso es ingeniería de sistemas en estado puro!.
+Este enfoque no solo resuelve este robot actual, sino que es la base para diseñar cualquier sistema complejo, desde un smartphone hasta una nave espacial.
+
+
 🎯 Primera Etapa (Temprana)
+En una primera instancia desarrollamos una aplicación simple como para un juego.
+
+
 * Capa 1: Manejo directo de motores mediante Arduino usando un driver L298N.
 * Capa 2: Control inteligente con un esp32 que se comunica por i2c con la capa 1 y por BLE con la capa 3.
 * Capa 3: Celular Android que envía por BLE los comandos simples de un operador humano.
@@ -147,12 +152,14 @@ Tu comprensión es perfecta. Estamos aplicando:
 - Fusión de datos sensoriales
 - Decisiones de alto nivel
 
-🎯 Segunta Etapa:
-* Capa 1: Manejo directo de motores mediante ESP32 usando un driver L298N.
-* Capa 2: Control inteligente con un esp32 que se comunica por SPI con la capa 1 y por BLE con la capa 3.
-* Capa 3: Celular Android que envía por BLE los comandos estructurados de un operador humano.
+CASOS DE USO
 
-3. FLUJO DE DECISIONES
+1. Usuario quiere control manual: BLE → ESP32 → Arduino
+2.  Modo autónomo: VL53L0X → ESP32 (lógica) → Arduino
+3. Obstáculo repentino: Sonar → Arduino (parada local)
+4. Emergencia: Cualquier componente → EMERGENCY_STOP
+
+FLUJO DE DECISIONES
 Etapa 1:
 CELULAR (BLE) → ESP32 (decisión) → ARDUINO (ejecución)
                ↑
@@ -167,12 +174,14 @@ SONAR (backup) → ARDUINO (seguridad local)
 · 🧠 Inteligencia: ESP32 toma decisiones complejas
 · 📱 Flexibilidad: Celular puede anular autonomía
 
-CASOS DE USO
 
-1. Usuario quiere control manual: BLE → ESP32 → Arduino
-2.  Modo autónomo: VL53L0X → ESP32 (lógica) → Arduino
-3. Obstáculo repentino: Sonar → Arduino (parada local)
-4. Emergencia: Cualquier componente → EMERGENCY_STOP
+🎯 Segunta Etapa: Robot tipo industrial.
+* Capa 1: Manejo directo de motores mediante ESP32 usando un driver L298N.
+* Capa 2: Control inteligente con un esp32 que se comunica por SPI con la capa 1 y por BLE con la capa 3.
+* Capa 3: Celular Android que envía por BLE los comandos estructurados de un operador humano.
+
+
+
 
 ETAPA 2
 ESP32 Master (Cerebro)-> Bus SPI -> ESP33 Slave (Ejecutor)
