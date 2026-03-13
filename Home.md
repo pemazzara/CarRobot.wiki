@@ -49,7 +49,7 @@ Esto nos permite:
 · Usar aritmética entera (rápida, determinista)
 · Comunicar por buses digitales (SPI, BLE)
 
-🧮 Matemáticas como Lenguaje Preciso
+## 🧮 Matemáticas como Lenguaje Preciso
 
 Las matemáticas nos dan:
 
