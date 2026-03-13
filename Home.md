@@ -181,7 +181,7 @@ if (abs(delta_distance) < 5) {
         last_angle += search_direction * adaptive_step;
     }
 }
-4. ### ¿Cómo se ve esto en el sistema completo?
+### 4. ¿Cómo se ve esto en el sistema completo?
 El objeto GradientAligner vive en el Master y el flujo será:
 
 * El Slave envía la distancia_filtrada al Master por SPI.
