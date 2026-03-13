@@ -321,34 +321,12 @@ void sensorRead_Task(void *pvParameters) {
 2. Actualizando el Vector de Estado x
 Con estos nuevos sensores, tu vector de estado se vuelve "multimodal". El gradiente x4
 ahora puede ser mucho más inteligente.
-
-x= 
-
-
-  
-x 
-1
-
- 
-x 
-2
-
- 
-x 
-3
-
- 
-x 
-4
-
- 
-
-  
-
-
- → 
-
-
+x={ 
+x1
+x2
+x3
+x4
+} 
   
 Distancia Combinada (Sonar + TOF)
 Velocidad (avel)
