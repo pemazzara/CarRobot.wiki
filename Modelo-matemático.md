@@ -83,14 +83,7 @@ $$G(z) = \frac{X_1(z)}{U(z)} = \frac{b \cdot T}{(z - 1)(z - a)}$$
 
 1. **Estabilidad:** Para que tu robot no se vuelva loco (oscilaciones divergentes), el polo de la velocidad $a$ debe estar dentro del círculo unitario ($|a| < 1$). Como tu rampa asegura que $x_2$ cambie suavemente, estás forzando que $a$ sea un valor cercano a 1 (por ejemplo 0.95), lo que da suavidad pero respuesta lenta.
 2. **El Efecto de $T$:** Si cambias tu `vTaskDelay(20ms)` a `10ms`, tu $T$ se reduce a la mitad. En el dominio Z, esto mueve los polos. Si no ajustas las constantes en tu código, el robot se sentirá el doble de "nervioso".
-3. **Ruido ($w_1, w_2$):** En la transformada Z, el ruido se trata como una entrada estocástica. Tu **filtro de media móvil** en el `GradientAligner` es, en realidad, un filtro notch/paso-bajo que en el dominio Z añade ceros para cancelar las frecuencias altas del ruido $w$.
-
-### El siguiente paso lógico
-
-Ahora que tienes la función de transferencia $G(z)$, podrías calcular el **Margen de Fase** de tu sistema. Esto te diría exactamente cuántos grados de "retraso" (latencia del sensor + tiempo de procesamiento SPI) puede aguantar tu robot antes de empezar a oscilar frente a una pared.
-
-¿Te gustaría que calculáramos cómo afecta el **filtro de media móvil** (que añade un retraso de $N/2$ muestras) a la estabilidad de este sistema en el dominio Z?
-
+3. **Ruido ($w_1, w_2$):** En la transformada Z, el ruido se trata como una entrada estocástica. Tu **filtro de media móvil** en el `GradientAligner` es, en realidad, un filtro notch/paso-
 
 📊 Modelo de Observación (Sonar)
 
