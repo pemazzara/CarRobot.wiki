@@ -1,4 +1,26 @@
-Pasar de código C++ a ecuaciones de estado y luego a la **Transformada Z** es como pasar de ver la anatomía de un músculo a entender la física del movimiento. En el dominio $Z$, dejamos de ver "pasos de tiempo" para ver **estabilidad, polos y ceros**.
+📐 Definición del Sistema en Espacio de Estados
+
+```
+Variables de estado:
+x₁ = tiempo_vuelo [μs]      (posición en el espacio de señales)
+x₂ = velocidad_adimensional  (Δtiempo/Δt)
+
+Vector de estado:
+x = [x₁, x₂]ᵀ
+```
+
+🎛️ Ecuaciones de Estado
+
+```
+x₁(k+1) = x₁(k) + T·x₂(k) + w₁    [Evolución temporal]
+x₂(k+1) = f(u(k), x₂(k)) + w₂      [Dinámica de velocidad]
+
+donde:
+T = período de muestreo [ms]
+u = PWM aplicado [0-1023]
+w₁, w₂ = ruido del proceso
+
+Pasar a ecuaciones de estado y luego a la **Transformada Z** es como pasar de ver la anatomía de un músculo a entender la física del movimiento. En el dominio $Z$, dejamos de ver "pasos de tiempo" para ver **estabilidad, polos y ceros**.
 
 Para convertir tus ecuaciones de diferencia, aplicaremos la propiedad de desplazamiento temporal: $\mathcal{Z}\{x(k+1)\} = zX(z)$ (asumiendo condiciones iniciales nulas para obtener la función de transferencia).
 
