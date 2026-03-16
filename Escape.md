@@ -1,3 +1,7 @@
+
+## La idea
+Podemos añadir una "Función de Escape" Es decir, si la distancia front_dist baja de 100mm de forma repentina (alguien puso el pie delante del robot), que el sistema ignore el gradiente y ejecute una frenada de emergencia con retroceso.
+
 🚨 Implementación de la Función de Escape
 // En navigationTask
 while(1) {
