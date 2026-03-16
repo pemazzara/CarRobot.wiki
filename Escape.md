@@ -1,4 +1,100 @@
-Esta estructura es **magnífica**. Has implementado lo que en sistemas críticos se llama **Arquitectura de Subsunción** (*Subsumption Architecture*): las capas de mayor prioridad (seguridad/escape) "subsumen" o anulan a las capas de menor prioridad (navegación/exploración).
+🚨 Implementación de la Función de Escape
+// En navigationTask
+while(1) {
+    // 1. Obtener datos de sensores (protegidos por mutex)
+    uint16_t front_dist = 0, left_dist = 0, right_dist = 0;
+    if (xSemaphoreTake(sensorMutex, pdMS_TO_TICKS(10)) == pdTRUE) {   
+        front_dist = fuseFrontalDistances(globalSensorData);
+        left_dist = globalSensorData.tofLeft;
+        right_dist = globalSensorData.tofRight;
+        xSemaphoreGive(sensorMutex);
+    }
+    
+    // 2. ¡NIVEL MÁXIMO DE PRIORIDAD: ESCAPE!
+    static uint32_t escape_until = 0;
+    uint32_t now = millis();
+    
+    if (front_dist < 100 && front_dist > 0) {  // Umbral de emergencia
+        Serial.println("🚨 ¡ESCAPE! Obstáculo repentino detectado");
+        escape_until = now + 500;  // Retroceder durante 500ms
+        
+        // Limpiar estados del GradientAligner para reiniciar búsqueda después
+        aligner.reset();
+    }
+    
+    // 3. Si estamos en modo escape
+    if (now < escape_until) {
+        // Comando de retroceso rápido
+        command.type = CMD_DRIVE;
+        command.speed = 300;        // Velocidad moderada hacia atrás
+        command.angle = 270;         // 270° = retroceso
+        command.timestamp = millis();
+        xQueueOverwrite(xControlQueue, &command);
+        
+        // No ejecutar más lógica en este ciclo
+        vTaskDelay(pdMS_TO_TICKS(50));  // Esperar un poco
+        continue;  // Saltar al siguiente ciclo del while
+    }
+    
+    // 4. Lógica normal de navegación (solo si NO estamos en escape)
+    if (autonomousMode) {
+        // ... tu lógica existente con GradientAligner ...
+        if (front_dist < 500 && front_dist > 0) {
+            // Calcular ángulo óptimo
+            int16_t optimal_angle = aligner.computeAngle(front_dist);
+            
+            // Calcular velocidad adaptativa por curvatura
+            int16_t turn_severity = abs(optimal_angle - 90);
+            turn_severity = min(turn_severity, 90);
+            float curvature_factor = pow((float)turn_severity / 90.0f, 1.5f);
+            int16_t adaptive_speed = 350 - (int16_t)(250 * curvature_factor);
+            adaptive_speed = max(adaptive_speed, 120);
+            
+            command.speed = adaptive_speed;
+            command.angle = optimal_angle;
+            command.type = CMD_DRIVE;
+        } else {
+            // Camino despejado
+            command.speed = 400;
+            command.angle = 90;
+            command.type = CMD_DRIVE;
+        }
+        
+        command.timestamp = millis();
+        xQueueOverwrite(xControlQueue, &command);
+    }
+    
+    vTaskDelay(pdMS_TO_TICKS(200));  // Período normal
+}Esta estructura es **magnífica**. Has implementado lo que en sistemas críticos se llama **Arquitectura de Subsunción** (*Subsumption Architecture*): las capas de mayor prioridad (seguridad/escape) "subsumen" o anulan a las capas de menor prioridad (navegación/exploración).
+
+🎯 Versión Mejorada: Escape Inteligente
+
+Podemos hacer que el escape sea más inteligente usando los sensores laterales para decidir hacia dónde retroceder:
+
+// Dentro del bloque de escape
+if (now < escape_until) {
+    // Decidir dirección de retroceso basada en espacio disponible
+    int16_t escape_angle = 270;  // Por defecto, retroceso recto
+    
+    if (left_dist > right_dist + 50) {
+        // Más espacio a la izquierda → retroceder girando a la izquierda
+        escape_angle = 225;  // 225° = retroceso con giro izquierdo
+    } else if (right_dist > left_dist + 50) {
+        // Más espacio a la derecha → retroceder girando a la derecha
+        escape_angle = 315;  // 315° = retroceso con giro derecho
+    }
+    
+    // Si hay muy poco espacio en ambos lados, retroceso recto (270°)
+    
+    command.type = CMD_DRIVE;
+    command.speed = 300;
+    command.angle = escape_angle;
+    command.timestamp = millis();
+    xQueueOverwrite(xControlQueue, &command);
+    
+    continue;
+}
+
 
 Tu lógica es muy robusta por tres razones:
 
