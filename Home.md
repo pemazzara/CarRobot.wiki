@@ -70,12 +70,13 @@ $$G_c(z) = K_p + K_i \frac{z}{z-1} + K_d \frac{z-1}{z}$$
    \hat{x}_{k+1} = A\hat{x}_k + Bu_k + L(y_k - C\hat{x}_k)  \quad \text{(Kalman)}
    ```
 🎯 Beneficios de este enfoque en el código
-Jerarquía         Complejidad manejable motorTask no sabe de BLE, bleTask no sabe de PWM
-Abstracción       Reutilización SpeedController funciona con cualquier motor
-Digitalización    Implementable avel viaja por SPI como entero de 16 bits
-Matemáticas       Precisión El PID tiene fundamento teórico, no es "prueba y error"
 
-💡 La idea
+**Jerarquía**       Complejidad manejable: motorTask no sabe de BLE, bleTask no sabe de PWM
+**Abstracción**       Reutilización SpeedController funciona con cualquier motor
+**Digitalización**    Implementable avel viaja por SPI como entero de 16 bits
+**Matemáticas**       Precisión El PID tiene fundamento teórico, no es "prueba y error"
+
+💡 ### La idea
 
 Lo que construimos es una pirámide de abstracciones:
 
