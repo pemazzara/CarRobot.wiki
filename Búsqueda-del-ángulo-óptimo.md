@@ -131,16 +131,16 @@ Interpretación: girar izquierda aumenta la distancia (gradiente negativo). Para
 
 ✅ Conclusión
 
-Este modelo matemático formaliza tu idea intuitiva:
+Este modelo matemático formaliza la idea intuitiva:
 
 · El gradiente  x_4  se estima a partir de observaciones sucesivas
 · La ley de control usa ese gradiente para actualizar el ángulo
 · El sistema navega hacia el óptimo (máximo o mínimo de distancia) mediante exploración activa
 
-Es una formulación elegante que combina:
+Es una formulación que combina:
 
 · Estimación de gradiente (derivada numérica)
 · Control adaptativo (búsqueda del óptimo)
 · Exploración estocástica (para robustez)
 
-¿Te gustaría que desarrolláramos algún aspecto específico, como la implementación en código o la sintonía de los parámetros  \alpha, \beta, \gamma ?
+¿Cómo sería la implementación en código y la sintonía de los parámetros  \alpha, \beta, \gamma ?
