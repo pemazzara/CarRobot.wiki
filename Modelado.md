@@ -1,6 +1,6 @@
 Modelado Matemático de Control Robótico: Un Enfoque en Espacio de Estados
 
-¡Exactamente! Lo que estamos construyendo es un modelo matemático de control robótico basado en la teoría de sistemas. Formalicémoslo con notación matemática.
+Estamos construyendo es un modelo matemático de control robótico basado en la teoría de sistemas. Formalicémoslo con notación matemática.
 
 📐 Definición del Sistema en Espacio de Estados
 
