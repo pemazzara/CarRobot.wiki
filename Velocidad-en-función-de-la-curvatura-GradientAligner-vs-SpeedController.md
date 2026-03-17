@@ -109,9 +109,7 @@ Información multimodal (sensores laterales cuando disponibles)
 
 Histéresis (evita cambios nerviosos)
 
-Es exactamente lo que necesita un robot que debe navegar en el mundo real, no en una simulación de computadora. ¡Excelente trabajo!
-
-Conclusión
+Es exactamente lo que necesita un robot que debe navegar en el mundo real, no en una simulación de computadora.
 
 El código de `GradientAligner` es **excelente para la toma de decisiones** porque:
 
@@ -150,14 +148,9 @@ if (autonomousMode && front_dist < 500 && front_dist > 0) {
 
     // Telemetría para ver cómo baja la velocidad en las curvas
     Serial.printf(">dist:%u,angle:%d,speed:%d\n", front_dist, optimal_angle, command.speed);
-}
-Conclusión
 
-El código de `GradientAligner` es **excelente para la toma de decisiones** porque:
 
-* Usa **Histéresis** (evita vibraciones).
-* Usa **Sensores Laterales** (visión periférica).
-* Usa **Filtro de Media Móvil** (limpia el ruido antes de decidir).
+
 
 **¿Qué le falta para ser perfecto?**
 Solo una cosa: Que el `GradientAligner` no solo devuelva el ángulo, sino que también sugiera una **reducción de velocidad** cuando el gradiente sea muy inestable o el obstáculo esté muy cerca.
