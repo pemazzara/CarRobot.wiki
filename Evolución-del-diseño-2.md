@@ -13,9 +13,6 @@ Para incorporar la búsqueda del ángulo apropiado en tu modelo de espacio de es
 
 📐 Vector de estado extendido
 
-
-
-
 ```math
 \mathbf{x} = \begin{bmatrix} 
 x_1 & \text{(tiempo de vuelo)} \\
