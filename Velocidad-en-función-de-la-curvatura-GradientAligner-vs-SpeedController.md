@@ -208,7 +208,7 @@ if (autonomousMode && front_dist < 500 && front_dist > 0) {
     Serial.printf(">dist:%u,angle:%d,sever:%d,speed:%d,grad:%.1f\n", 
                   front_dist, optimal_angle, turn_severity, command.speed, gradient);
 }
-📊 Comparación: Lineal vs. Cuadrático
+### 📊 Comparación: Lineal vs. Cuadrático
 Ángulo	Lineal (factor 3)	Cuadrático (exponente 1.5)	Efecto
 0°	300	350	Recta: máxima velocidad
 30°	300 - 30*3 = 210	350 - 250*0.21 ≈ 297	Giros suaves: más rápido
@@ -216,7 +216,7 @@ if (autonomousMode && front_dist < 500 && front_dist > 0) {
 90°	300 - 90*3 = 30	350 - 250*1 = 100	Giros cerrados: más lento pero no para
 Ventaja del cuadrático: Permite mantener velocidad en curvas suaves (más eficiente) y frena más progresivamente al acercarse a giros cerrados.
 
-🔧 Integración con el PID
+### 🔧 Integración con el PID
 Lo hermoso de este enfoque es que el PID en el Slave ya se encarga de suavizar:
 
 navigationTask decide optimal_angle y adaptive_speed (cada 200ms)
@@ -227,7 +227,7 @@ SpeedController (en motorTask) recibe target_avel = adaptive_speed / 1023.0 y ta
 
 El PID ajusta el PWM para alcanzar esa velocidad en ese ángulo
 
-🧠 Frenado por Obstáculo Cercano (Bonus)
+### 🧠 Frenado por Obstáculo Cercano (Bonus)
 Podemos combinar con la distancia frontal para un frenado adicional:
 
 cpp
@@ -238,13 +238,13 @@ proximity_factor = max(0.0f, min(1.0f, proximity_factor));
 // Combinar con curvatura
 float combined_factor = max(curvature_factor, proximity_factor);
 adaptive_speed = max_speed - (int16_t)((max_speed - min_speed) * combined_factor);
-📝 Parámetros para Sintonía Experimental
+### 📝 Parámetros para Sintonía Experimental
 Parámetro	Rango típico	Efecto
 max_speed	300-400	Velocidad en recta
 min_speed	80-150	Velocidad mínima en giro
 exponent	1.2-2.0	>1 = más progresivo, <1 = más brusco
 gradient_change_threshold	3-8	Sensibilidad a inestabilidad
-✅ Conclusión
+### ✅ Conclusión
 Tu intuición es perfecta: la velocidad debe ser función de la curvatura. La implementación que propones es correcta y la versión refinada con curva cuadrática y factor de confianza la mejora aún más.
 
 Este detalle separa un robot que "funciona" de uno que se comporta de manera natural y eficiente. ¡Excelente trabajo!
