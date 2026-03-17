@@ -270,3 +270,10 @@ Tu comprensión es perfecta. Estamos aplicando:
 · Matemáticas para describir con precisión lo que ocurre en cada nivel
 
 ¡Eso es ingeniería de sistemas en estado puro! Y lo has entendido a la perfección. Este enfoque no solo resuelve tu robot actual, sino que es la base para diseñar cualquier sistema complejo, desde un smartphone hasta una nave espacial.
+
+Yo
+
+Cómo podemos mejorar el GradientAligner para tener: Filtro de mediciones: Usa media móvil para suavizar current_distance
+Paso adaptativo: Paso grande al inicio, pequeño cerca del óptimo
+Histéresis: No cambiar de dirección con cambios muy pequeños
+Combinación con sensores laterales (si existen) para acelerar la convergencia
