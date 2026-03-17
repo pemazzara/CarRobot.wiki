@@ -40,8 +40,10 @@ NIVEL 4 (Planificación Estratégica)          Master (Android/UI)
       ↓                                       "Quiero moverme hacia allá"
 NIVEL 3 (Navegación Reactiva)                 GradientAligner
       ↓                                       "Debo girar X grados para evitar obstáculo"
+
 NIVEL 2 (Control Cinemático)                  SpeedController (PID + Feedforward)
       ↓                                       "Necesito PWM Y para lograr esa velocidad"
+
 NIVEL 1 (Actuación Física)                    MotorControl + Ramping
       ↓                                       "Aplico PWM suavemente para no dañar motores"
 NIVEL 0 (Hardware)                            Motores + Ruedas + Sensores
