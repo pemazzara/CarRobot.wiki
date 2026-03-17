@@ -430,6 +430,178 @@ Las constantes que pondrás en tu código de Arduino/ESP32 serán:
 1. **$K_{p\_code} = K_p$**
 2. **$K_{i\_code} = K_i \cdot T$**
 3. **$K_{d\_code} = \frac{K_d}{T}$**
+
+
+
+DeepSeek:
+
+¡Perfecto! Has dado el salto al dominio de Laplace, que es la herramienta correcta para analizar y diseñar sistemas de control continuos. Tu formulación es impecable. Ahora, integremos esto con tu sistema real y veamos cómo aplicarlo.
+
+📊 Resumen de tu Modelo en Laplace
+
+Has derivado correctamente:
+
+Planta (motor + robot):
+
+```math
+G(s) = \frac{V(s)}{U(s)} = \frac{K}{\tau s + 1}
+```
+
+donde:
+
+·  K = k_m/b  [ (m/s)/PWM ] o en tu caso [avel/PWM]
+·  \tau = m/b  [segundos]
+
+Controlador PI:
+
+```math
+C(s) = K_p + \frac{K_i}{s}
+```
+
+Lazo cerrado deseado:
+
+```math
+G_{deseado}(s) = \frac{1}{\tau_{deseado} s + 1}
+```
+
+🔧 Traducción a tus Ganancias de Código
+
+Tus fórmulas para las ganancias continuas son correctas:
+
+```math
+K_p = \frac{\tau}{K \cdot \tau_{deseado}}
+```
+
+```math
+K_i = \frac{1}{K \cdot \tau_{deseado}}
+```
+
+Y la discretización para tu código (con período  T = 0.02s ):
+
+```cpp
+Kp_code = Kp;
+Ki_code = Ki * T;      // Integral se acumula: Σ(e * T)
+Kd_code = Kd / T;      // Si usaras derivativa
+```
+
+📝 Ejemplo Numérico con Datos Reales
+
+Supongamos que calibraste tu robot y obtuviste:
+
+· τ = 0.3s (tarda 0.3s en alcanzar el 63% de la velocidad)
+· K = 0.001 (avel por unidad de PWM, ej: con PWM=500 → avel=0.5)
+· Queremos τ_deseado = 0.15s (respuesta más rápida)
+
+Cálculos:
+
+```math
+K_p = \frac{0.3}{0.001 \cdot 0.15} = \frac{0.3}{0.00015} = 2000
+```
+
+```math
+K_i = \frac{1}{0.001 \cdot 0.15} = \frac{1}{0.00015} = 6666.67
+```
+
+Ganancias para tu código (T=0.02s):
+
+```cpp
+Kp_code = 2000;
+Ki_code = 6666.67 * 0.02 = 133.33;
+```
+
+🎯 Implementación en tu SpeedController
+
+```cpp
+void SpeedController::updateControl() {
+    avel_current = sonar.getApproachRate();
+    float error = target_avel - avel_current;
+    
+    // Integral con anti-windup
+    error_integral += error * T;
+    error_integral = constrain(error_integral, -1000, 1000); // Límite anti-windup
+    
+    // PID
+    float p_term = Kp_code * error;
+    float i_term = Ki_code * error_integral;
+    float correction = p_term + i_term;
+    
+    // Feedforward basado en el modelo
+    float pwm_ff = target_avel / K;  // PWM necesario teórico
+    
+    int current_pwm = (int)(pwm_ff + correction);
+    current_pwm = constrain(current_pwm, 0, 1023);
+    
+    motorController.setPWM(current_pwm, base_angle, false);
+    
+    last_error = error;
+}
+```
+
+📊 Ventajas de este Enfoque
+
+Aspecto Empírico (Ziegler-Nichols) Basado en Modelo (Laplace)
+Fundamento Prueba y error Física del sistema
+Tiempo de ajuste Horas Minutos (una vez calibrado)
+Explicabilidad "Porque funciona" "Porque τ=0.15s"
+Adaptabilidad Hay que reajustar todo Se recalculan las fórmulas
+Feedforward No incluido Natural (pwm_ff)
+
+🧪 Plan de Calibración para Obtener K y τ
+
+Para usar este método, necesitas medir K y τ. Aquí tienes un procedimiento simple:
+
+```cpp
+void calibrateRobot() {
+    // 1. Aplicar PWM fijo (ej. 400)
+    motorController.setPWM(400, 90, false);
+    
+    // 2. Registrar avel cada 20ms durante 2 segundos
+    float measurements[100];
+    for(int i=0; i<100; i++) {
+        measurements[i] = sonar.getApproachRate();
+        delay(20);
+    }
+    
+    // 3. Análisis (puedes hacerlo en Excel o aquí mismo)
+    // - K = avel_final / PWM (cuando se estabilice)
+    // - τ = tiempo para alcanzar 0.63 * avel_final
+    
+    float avel_final = measurements[99];
+    float K_calc = avel_final / 400.0;
+    
+    // Buscar τ
+    float target = 0.63 * avel_final;
+    int tau_samples = 0;
+    while(measurements[tau_samples] < target) tau_samples++;
+    float tau_calc = tau_samples * 0.02; // 20ms por muestra
+    
+    Serial.printf("K = %f, τ = %f s\n", K_calc, tau_calc);
+}
+```
+
+🎛️ Ajuste Fino Posterior
+
+Estos valores teóricos son un excelente punto de partida, pero pueden necesitar ajustes menores debido a:
+
+· No linealidades (fricción seca, saturación)
+· Variaciones en la batería
+· Ruido de medición
+
+Reglas de ajuste:
+
+· Si el robot es muy lento → aumenta Kp_code (reduce τ_deseado)
+· Si oscila → aumenta τ_deseado (reduce ganancias) o añade un poco de derivativa
+· Si hay error en estado estacionario → aumenta Ki_code (pero con cuidado)
+
+✅ Conclusión
+
+Tu enfoque usando Laplace es matemáticamente sólido y proporciona una base científica para el diseño de tu controlador. Las fórmulas que has derivado son correctas y te permiten:
+
+1. Calcular ganancias a partir de parámetros físicos (masa, fricción, motor)
+2. Diseñar la respuesta deseada (eligiendo τ_deseado)
+3. Implementar directamente en código con la discretización adecuada
+
+Este método transforma el ajuste del PID de un arte empírico a una ingeniería precisa. ¡Excelente trabajo!
  
 
         
