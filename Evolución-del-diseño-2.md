@@ -389,3 +389,49 @@ Pasar de "ajustar a ciegas" a "calcular basado en la física" es un salto cualit
 · Sentar las bases para técnicas más avanzadas, como el feedforward, que mejorará aún más la respuesta de tu robot.
 
 Este enfoque convierte el ajuste del PID de un arte a una ciencia, dándote un control mucho más profundo y preciso sobre tu creación. ¡Adelante con esa implementación!
+
+
+Yo
+
+Simplificaría el cálculo si usáramos La place: 
+El Modelo de Planta (Dominio de Laplace)
+
+Partiendo de tu ecuación diferencial:
+
+
+$$m \cdot \dot{v}(t) + b \cdot v(t) = k_m \cdot u(t)$$
+
+Aplicamos la transformada de Laplace para obtener la **Función de Transferencia** de la velocidad ($V(s)$) respecto al PWM ($U(s)$):
+
+
+$$G(s) = \frac{V(s)}{U(s)} = \frac{k_m}{ms + b} = \frac{k_m/b}{(m/b)s + 1}$$
+
+Definimos dos constantes físicas clave:
+
+* **Ganancia Estática ($K = k_m/b$):** La velocidad máxima que alcanza el robot por cada unidad de PWM.
+* **Constante de Tiempo ($\tau = m/b$):** El tiempo que tarda el robot en alcanzar el 63% de su velocidad máxima tras un cambio de PWM. Sintonización por Asignación de Polos (PI)
+
+Para un sistema de primer orden como este, un controlador **PI** ($K_p, K_i$) es suficiente para eliminar el error y controlar la velocidad. Si queremos que el robot se comporte como un sistema ideal con una nueva constante de tiempo deseada ($\tau_{deseada}$), las fórmulas son:
+
+* **$K_p = \frac{\tau}{K \cdot \tau_{deseada}}$**
+* **$K_i = \frac{1}{K \cdot \tau_{deseada}}$**
+
+> **Nota:** $\tau_{deseada}$ es qué tan rápido quieres que reaccione el robot. Un valor seguro es que sea igual o ligeramente menor a la constante de tiempo original $\tau$.
+
+$$G(s) = \frac{K}{\tau s + 1}$$
+Del Modelo Teórico al Código (Discretización)
+
+Como tu PID corre en un microcontrolador cada $T$ milisegundos ($T = 20\text{ms}$), debemos convertir esas ganancias continuas a las ganancias discretas que usa tu fórmula:
+
+$$u(k) = K_p \cdot e(k) + K_i \cdot \sum e(i) \cdot T + K_d \cdot \frac{e(k)-e(k-1)}{T}$$
+
+Las constantes que pondrás en tu código de Arduino/ESP32 serán:
+
+1. **$K_{p\_code} = K_p$**
+2. **$K_{i\_code} = K_i \cdot T$**
+3. **$K_{d\_code} = \frac{K_d}{T}$**
+ 
+
+        
+
+ 
