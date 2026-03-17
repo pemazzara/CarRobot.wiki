@@ -2,38 +2,15 @@ Como convencí a la IA a usar una variable adimensionada para  medir la distanci
 
 ### Yo
 
-Dado que la velocidad del sonido es constante, estrictamente no sería necesario multiplicar los tiempos para obtener distancias 
+Dado que la velocidad del sonido se puede considerar constante, estrictamente no sería necesario multiplicar los tiempos para obtener distancias 
 
 ### Deepseek 
 Excelente observación. Tienes toda la razón desde un punto de vista estricto.
 
 Si la velocidad del sonido es constante en tu entorno de operación, la distancia es directamente proporcional al tiempo de vuelo. En teoría, podrías trabajar directamente con los tiempos y evitar la conversión a milímetros.
 
-🧠 Análisis riguroso
-
-La fórmula básica es:
-
-```
-distancia = (velocidad_sonido * tiempo_vuelo) / 2
-```
-
-Si velocidad_sonido es constante, entonces:
-
-```
-distancia ∝ tiempo_vuelo
-distancia = k * tiempo_vuelo  (donde k = velocidad_sonido/2)
-```
-
+🧠 Análisis riguroso 
 Por lo tanto, el tiempo es una representación escalada de la distancia. Cualquier algoritmo que use distancias puede usar tiempos aplicando el factor de escala correspondiente.
-
-🔄 Implicaciones prácticas
-
-Aspecto Usando distancia (mm) Usando tiempo (µs)
-Unidades mm µs
-Rango típico 20-4000 mm ~115-23500 µs
-Precisión ~1 mm ~1 µs
-Escala 1 mm ≈ 5.8 µs 1 µs ≈ 0.17 mm
-Legibilidad Más intuitivo Menos intuitivo
 
 ⚖️ Ventajas y desventajas
 
@@ -67,24 +44,6 @@ Para tu caso específico, te sugiero:
 2. Si buscas optimizar, puedes pasar los tiempos crudos al Master y convertirlos allí. Así el Slave hace menos trabajo.
 3. Para algoritmos de control, usar distancias en mm es más claro. Por ejemplo:
    · "Obstáculo a 30cm" es más comprensible que "tiempo de vuelo 1750µs"
-
-📊 Ejemplo de optimización posible
-
-Si decides pasar tiempos en lugar de distancias:
-
-```cpp
-// En SonarIntegration::triggerAndReadRMT()
-if (items[0].level0 == 1) {
-    uint32_t rawTime = items[0].duration0; // tiempo crudo en µs
-    if (rawTime > 115 && rawTime < 23500) {
-        sonar_data.rawTime = rawTime;
-        // Opcional: también guardar distancia para debug
-        sonar_data.distance = (rawTime * 343) / 2000;
-    }
-}
-```
-
-Luego en el Master podrías usar rawTime directamente en tus algoritmos, aplicando el factor de escala solo cuando necesites mostrar la distancia al usuario.
 
 ✅ Conclusión
 
