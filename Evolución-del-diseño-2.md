@@ -6,22 +6,14 @@ x₂ = velocidad_adimensional  (Δtiempo/Δt)
 Vector de estado:
 x = [x₁, x₂]ᵀ ¿Cómo se modelaria matemáticamente la búsqueda del ángulo apropiado?
 ```
-Para incorporar la búsqueda del ángulo apropiado en tu modelo de espacio de estados, necesitamos extender el vector de estado para incluir la orientación y la dinámica de exploración. Aquí tienes una formulación matemática rigurosa:
-
-Vector de estado extendido
 
 
-Modelado matemático de la búsqueda de ángulo óptimo
-
-```math
 \mathbf{x} = \begin{bmatrix} 
 x_1 & \text{(tiempo de vuelo)} \\
 x_2 & \text{(velocidad adimensional)} \\
 x_3 & \text{(ángulo actual)} \\
 x_4 & \text{(gradiente estimado)}
 \end{bmatrix}^T
-```
-
 
 
 🔄 Ecuaciones de evolución
