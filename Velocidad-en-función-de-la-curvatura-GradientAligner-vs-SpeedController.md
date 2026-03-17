@@ -33,7 +33,7 @@ Podrías usar:
 Supongo que has captado perfectamente la esencia de la arquitectura jerárquica que estamos construyendo.
 Este análisis merece ser formalizado. Vamos a expandir esta observación:
 
-###🏛️ La Jerarquía Completa del Sistema
+### 🏛️ La Jerarquía Completa del Sistema
 
 
 NIVEL 4 (Planificación Estratégica)          Master (Android/UI)
@@ -48,11 +48,11 @@ NIVEL 1 (Actuación Física)                    MotorControl + Ramping
       ↓                                       "Aplico PWM suavemente para no dañar motores"
 NIVEL 0 (Hardware)                            Motores + Ruedas + Sensores
 
-###🧠 Lo que hace único a GradientAligner
+### 🧠 Lo que hace único a GradientAligner
 Esta implementación tiene una característica que la hace superior a una simple búsqueda de gradiente: garantiza movimiento continuo.
 
 Al usar ANGLE_STEP_MIN, aseguras que el robot siempre esté buscando, incluso cuando el gradiente es cero. Esto es crucial en el mundo real, donde las superficies no son perfectamente planas ni los sensores perfectamente precisos.
-###🔄 El Flujo de Señales Completo
+### 🔄 El Flujo de Señales Completo
 r(t) [Referencia de alto nivel] 
     → (GradientAligner) 
     → θ*(t) [Ángulo deseado] 
