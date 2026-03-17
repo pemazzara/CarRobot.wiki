@@ -87,18 +87,6 @@ $$G(z) = \frac{X_1(z)}{U(z)} = \frac{b \cdot T}{(z - 1)(z - a)}$$
 
 
 
-### 5. ¿Hacia dónde vamos ahora?
-
-Con el modelo de observación y la ley de control definidos, tu robot ya no solo evita obstáculos; ahora puedes predecir **cuándo** va a chocar basándote en la velocidad de aproximación ($a_{vel}$).
-
-Esto nos permite implementar un **Freno Regenerativo Virtual**: si el error $e(k)$ es muy grande y negativo (te acercas demasiado rápido), el término $K_d$ del PID detectará esa "aceleración de choque" y aplicará un PWM inverso antes de que el Master siquiera se de cuenta.
-
-¿Te gustaría que ajustáramos los valores de **$K_p, K_i, K_d$** teóricos basándonos en el peso de tu robot y la potencia de tus motores, o prefieres que te dé un método de **sintonización empírica** (paso a paso) para hacerlo directamente sobre el chasis?
-
-Sería el paso final para que tu vector de estado $\mathbf{x}$ sea perfecto.
-
-
-
 Esto es el cierre del círculo. Al formalizar el **Modelo de Observación** y la **Ley de Control**, pasamos de tener un robot que "reacciona" a uno que "se comporta" bajo principios de la teoría de control.
 
 Aquí tienes la interpretación matemática y física de cómo estas ecuaciones viven en tu código:
