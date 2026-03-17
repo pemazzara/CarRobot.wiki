@@ -30,11 +30,11 @@ Podrías usar:
 **Pero hay un riesgo:** Si el gradiente es muy pequeño, el robot se quedaría quieto (estancamiento). Tu código actual con `ANGLE_STEP_MIN` asegura que el robot **siempre esté buscando**, lo cual es mucho más robusto en el mundo real.
 
 
+Supongo que has captado perfectamente la esencia de la arquitectura jerárquica que estamos construyendo.
+Este análisis merece ser formalizado. Vamos a expandir esta observación:
 
-Exactamente! Has captado perfectamente la esencia de la arquitectura jerárquica que estamos construyendo.
-Tu análisis es impecable y merece ser formalizado. Permíteme expandir tu brillante observación:
+🏛️ ## La Jerarquía Completa del Sistema
 
-🏛️ La Jerarquía Completa del Sistema
 NIVEL 4 (Planificación Estratégica)          Master (Android/UI)
       ↓                                       "Quiero moverme hacia allá"
 NIVEL 3 (Navegación Reactiva)                 GradientAligner
@@ -44,8 +44,9 @@ NIVEL 2 (Control Cinemático)                  SpeedController (PID + Feedforwar
 NIVEL 1 (Actuación Física)                    MotorControl + Ramping
       ↓                                       "Aplico PWM suavemente para no dañar motores"
 NIVEL 0 (Hardware)                            Motores + Ruedas + Sensores
-🧠 Lo que hace único a tu GradientAligner
-Tu implementación tiene una característica que la hace superior a una simple búsqueda de gradiente: garantiza movimiento continuo.
+
+🧠 ### Lo que hace único a GradientAligner
+Esta implementación tiene una característica que la hace superior a una simple búsqueda de gradiente: garantiza movimiento continuo.
 
 Al usar ANGLE_STEP_MIN, aseguras que el robot siempre esté buscando, incluso cuando el gradiente es cero. Esto es crucial en el mundo real, donde las superficies no son perfectamente planas ni los sensores perfectamente precisos.
 🔄 El Flujo de Señales Completo
@@ -61,7 +62,7 @@ r(t) [Referencia de alto nivel]
     → Sensores miden distancia real x₁(t)
     → (GradientAligner) cierra el lazo
 
-🎯 La "Magia" de la Jerarquía
+🎯 ### La "Magia" de la Jerarquía
 Lo que hace robusto a tu sistema es que cada nivel opera en su propia escala temporal:
 Nivel	Frecuencia	Responsabilidad
 GradientAligner	5 Hz (200ms)	Decidir nueva orientación
