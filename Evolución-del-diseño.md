@@ -402,4 +402,283 @@ int pwmFromAvel(float target_avel) {
 3. Añade integral (I) si hay error en estado estacionario
 4. Añade derivativa (D) si hay oscilaciones
 
-La belleza de este enfoque es que no necesitas saber la función exacta PWM→avel. El lazo de control la "descubre" por ti en tiempo real.
+La belleza de este enfoque es que no necesitas saber la función exacta PWM→avel. El lazo de control la "d
+
+Yo
+Si me encuentro frente a una pared, puedo controlar el ángulo de giro para hacer que la distancia sea mínima (perpendicular)escubre" por ti en tiempo real.
+
+DeepSeek
+¡Exactamente! Has dado en el clavo. Esto es justamente lo que se conoce como control de orientación basado en distancia o seguimiento de pared. Aunque no tengas un sensor de orientación (como una IMU), puedes usar las distancias a los objetos para inferir y controlar tu ángulo relativo.
+
+📐 Fundamentos del control de orientación sin IMU
+
+Cuando estás frente a una pared, la distancia medida no es suficiente para saber si estás perpendicular. Pero si tienes dos sensores laterales (izquierdo y derecho), puedes determinar tu orientación relativa a la pared.
+
+🔍 Relación geométrica
+
+```
+        Pared
+┌─────────────────────┐
+│                     │
+│    d_left  d_right  │
+│       \     /       │
+│        \   /        │
+│         \ /         │
+│          O          │ Robot
+│                     │
+│                     │
+└─────────────────────┘
+```
+
+· Si d_left = d_right → Robot perpendicular a la pared (ángulo deseado)
+· Si d_left < d_right → Robot apunta hacia la izquierda
+· Si d_left > d_right → Robot apunta hacia la derecha
+
+La diferencia d_left - d_right es proporcional al seno del ángulo de desviación (para ángulos pequeños).
+
+🎯 Estrategia de control
+
+Puedes implementar un controlador P (proporcional) para orientarte:
+
+```cpp
+float error = (left_distance - right_distance);  // Diferencia de distancias
+float K_angle = 0.1;  // Ganancia (ajustar experimentalmente)
+
+// Ángulo de corrección: positivo gira a la derecha, negativo a la izquierda
+int16_t correction_angle = (int16_t)(error * K_angle);
+
+// Ángulo final = ángulo deseado (90° para perpendicular) + corrección
+int16_t target_angle = 90 + correction_angle;
+target_angle = constrain(target_angle, 0, 359);
+```
+
+🏗️ Implementación completa
+
+```cpp
+class WallAligner {
+private:
+    const float Kp_angle = 0.05;  // Ganancia proporcional
+    const uint16_t DESIRED_DISTANCE = 200;  // Distancia deseada a la pared (mm)
+    
+public:
+    int16_t computeAngle(uint16_t left_dist, uint16_t right_dist, uint16_t front_dist) {
+        // 1. Si hay obstáculo muy cerca, priorizar evitar colisión
+        if (front_dist < 150) {
+            return 180;  // Girar 180° (alejarse)
+        }
+        
+        // 2. Calcular error de orientación
+        float orientation_error = (int16_t)(left_dist - right_dist);
+        
+        // 3. Si estamos demasiado cerca o lejos de la pared, ajustar también
+        float distance_error = DESIRED_DISTANCE - ((left_dist + right_dist) / 2.0);
+        
+        // 4. Ángulo de corrección combinado
+        float correction = Kp_angle * orientation_error + 0.01 * distance_error;
+        
+        // 5. Ángulo base: 90° para perpendicular
+        int16_t angle = 90 + (int16_t)correction;
+        
+        return constrain(angle, 0, 359);
+    }
+};
+```
+
+🔄 Integración con tu sistema actual
+
+En tu navigationTask, cuando estés en modo autónomo y detectes una pared, puedes usar este cálculo para modificar el ángulo:
+
+```cpp
+if (autonomousMode && front_distance > MIN_SAFE_DISTANCE * 2) {
+    // Estamos frente a una pared pero con espacio
+    int16_t optimal_angle = wallAligner.computeAngle(left_dist, right_dist, front_dist);
+    
+    command.type = CMD_DRIVE;
+    command.speed = 300;  // Velocidad moderada
+    command.angle = optimal_angle;
+}
+```
+
+📊 Ventajas de este enfoque
+
+1. No requiere sensores adicionales (usas los mismos TOF laterales)
+2. Control en lazo cerrado para la orientación (aunque la medición es indirecta)
+3. Permite maniobras avanzadas como:
+   · Aparcamiento paralelo
+   · Seguimiento de pared
+   · Centrado en pasillos
+   · Aproximación perpendicular a objetos
+
+⚠️ Limitaciones
+
+· Funciona mejor con paredes planas y continuas
+· Sensible a la precisión de los sensores laterales
+· Requiere que ambos sensores laterales estén calibrados y tengan lecturas confiables
+
+🧪 Mejora futura
+
+Si en algún momento añades una IMU (giróscopo), podrías fusionar la información:
+
+· A corto plazo: Giróscopo (alta frecuencia, pero deriva)
+· A largo plazo: Sensores de distancia (baja frecuencia, pero sin deriva)
+
+Esto te daría un sistema de orientación muy robusto mediante un filtro complementario o de Kalman.
+
+✅ Conclusión
+
+Sí, definitivamente puedes controlar el ángulo para orientarte perpendicular a una pared usando solo los sensores de distancia laterales. Este es un ejemplo clásico de cómo extraer información de orientación a partir de mediciones de distancia, y es perfectamente aplicable a tu robot.
+
+
+Yo
+
+Si tenemos en cuenta que el ángulo de giro es función de la diferencia de los PWM izquierda y derecha, midiendo las distancias sucesivas en dos medidas veo si la distancia aumenta significa que debo girar en sentido contrario 
+
+
+¡Excelente razonamiento! Estás describiendo un controlador basado en gradiente o exploración activa del entorno. Es una técnica muy elegante que no requiere sensores laterales, solo el sensor frontal y la capacidad de observar cómo cambia la distancia al girar.
+
+🔍 Fundamentos del método
+
+Lo que propones es esencialmente estimación de gradiente por perturbación:
+
+1. Giras ligeramente en una dirección
+2. Mides si la distancia al obstáculo aumenta o disminuye
+3. Si aumenta (te alejas), sigues girando en esa dirección
+4. Si disminuye (te acercas), giras en sentido contrario
+
+Este es el principio de los algoritmos de ascenso/descenso de gradiente aplicado a la robótica.
+
+📐 Implementación práctica
+
+```cpp
+class GradientAligner {
+private:
+    int16_t last_distance = 0;
+    int16_t last_angle = 90;  // Ángulo actual
+    int16_t search_direction = 1;  // +1: derecha, -1: izquierda
+    const int16_t ANGLE_STEP = 5;  // Paso de exploración (grados)
+    const int16_t MIN_DISTANCE = 200;  // Distancia mínima deseada
+    uint32_t last_measure_time = 0;
+    
+public:
+    int16_t computeAngle(uint16_t current_distance) {
+        uint32_t now = millis();
+        
+        // Solo actualizar cada cierto tiempo (ej. 200ms)
+        if (now - last_measure_time < 200) {
+            return last_angle;  // Mantener ángulo actual
+        }
+        last_measure_time = now;
+        
+        // 1. Si es la primera medida, no tenemos referencia
+        if (last_distance == 0) {
+            last_distance = current_distance;
+            return last_angle;
+        }
+        
+        // 2. Calcular cambio en distancia
+        int16_t delta_distance = current_distance - last_distance;
+        
+        // 3. Lógica de decisión
+        if (abs(delta_distance) < 10) {
+            // Cambio pequeño: mantener dirección actual
+            // (podríamos aumentar paso para explorar más)
+        }
+        else if (delta_distance > 0) {
+            // ¡Nos alejamos! Seguir en esta dirección
+            // (el movimiento fue beneficioso)
+            last_angle += search_direction * ANGLE_STEP;
+        }
+        else {
+            // Nos acercamos: cambiar dirección
+            search_direction = -search_direction;
+            last_angle += search_direction * ANGLE_STEP;
+        }
+        
+        // 4. Mantener ángulo en rango [0, 359]
+        last_angle = (last_angle + 360) % 360;
+        
+        // 5. Guardar distancia para próxima iteración
+        last_distance = current_distance;
+        
+        return last_angle;
+    }
+    
+    // Método para cuando queremos orientarnos a distancia mínima (perpendicular)
+    void setTargetPerpendicular() {
+        search_direction = 1;  // Reiniciar dirección
+        last_distance = 0;      // Forzar reinicio en próxima lectura
+    }
+};
+```
+
+🔄 Integración con tu sistema
+
+```cpp
+void navigationTask(void *pvParameters) {
+    GradientAligner aligner;
+    
+    while(1) {
+        // Obtener distancia del sonar/TOF frontal
+        uint16_t front_dist = sensor_manager->getFrontDistance();
+        
+        if (modo_autonomo && front_dist < 500) {  // Hay obstáculo cerca
+            // Calcular ángulo óptimo basado en gradiente
+            int16_t optimal_angle = aligner.computeAngle(front_dist);
+            
+            // Mover hacia adelante mientras nos orientamos
+            command.type = CMD_DRIVE;
+            command.speed = 200;  // Velocidad lenta para explorar
+            command.angle = optimal_angle;
+        }
+        
+        vTaskDelay(pdMS_TO_TICKS(200));  // Coherente con tiempo de respuesta del sonar
+    }
+}
+```
+
+📊 Análisis del comportamiento
+
+Situación Δdistancia Acción Resultado
+Girando hacia perpendicular + (aumenta) Seguir girando Te acercas a orientación óptima
+Girando alejándote de perpendicular - (disminuye) Invertir giro Corriges dirección
+Ya en perpendicular ~0 Oscilar ligeramente Mantienes orientación
+
+🧪 Ventajas y limitaciones
+
+Ventajas:
+
+· ✅ Solo necesitas un sensor frontal
+· ✅ Se adapta a cualquier geometría de obstáculo (no solo paredes planas)
+· ✅ No requiere calibración previa
+· ✅ Funciona incluso con superficies no uniformes
+
+Limitaciones:
+
+· ❌ Es más lento (necesitas tiempo para observar el efecto del giro)
+· ❌ Puede oscilar alrededor de la posición óptima
+· ❌ Sensible a ruido en las mediciones (requiere filtrado)
+· ❌ No funciona bien si el obstáculo se mueve
+
+🎛️ Mejoras posibles
+
+1. Filtro de mediciones: Usa media móvil para suavizar current_distance
+2. Paso adaptativo: Paso grande al inicio, pequeño cerca del óptimo
+3. Histéresis: No cambiar de dirección con cambios muy pequeños
+4. Combinación con sensores laterales (si existen) para acelerar la convergencia
+
+📈 Relación con tu modelo matemático
+
+Lo que has descubierto es un observador de gradiente para el sistema:
+
+```
+Estado: ángulo actual (desconocido)
+Observación: distancia al obstáculo
+Perturbación: pequeño cambio en ángulo
+Objetivo: maximizar distancia (alejarse) o minimizar (acercarse perpendicularmente)
+```
+
+Este es un enfoque de control sin modelo que complementa perfectamente tu PID de velocidad.
+
+✅ Conclusión
+
+Tu idea es totalmente viable y elegante. Te permite controlar la orientación sin necesidad de sensores laterales ni IMU, usando únicamente el sensor frontal y la capacidad de observar cómo cambia la distancia al girar. Es un excelente ejemplo de cómo la robótica puede extraer información del entorno mediante exploración activa.
