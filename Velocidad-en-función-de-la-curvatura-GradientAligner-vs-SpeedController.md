@@ -33,7 +33,8 @@ Podrías usar:
 Supongo que has captado perfectamente la esencia de la arquitectura jerárquica que estamos construyendo.
 Este análisis merece ser formalizado. Vamos a expandir esta observación:
 
-🏛️ ## La Jerarquía Completa del Sistema
+🏛️ La Jerarquía Completa del Sistema
+
 
 NIVEL 4 (Planificación Estratégica)          Master (Android/UI)
       ↓                                       "Quiero moverme hacia allá"
