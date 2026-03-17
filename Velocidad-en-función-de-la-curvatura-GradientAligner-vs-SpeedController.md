@@ -151,7 +151,7 @@ if (autonomousMode && front_dist < 500 && front_dist > 0) {
  
 ¡Exactamente! El "frenado por curvatura" es el toque de refinamiento que transforma un robot funcional en un robot inteligente y natural.
 Has dado en el clavo: la relación entre velocidad y curvatura es fundamental en la dinámica de vehículos. Tu implementación propuesta es correcta y muy efectiva. Ahora, llevémosla un paso más allá con un enfoque más refinado.
-📐 Fundamentos Físicos: Velocidad y Curvatura
+### 📐 Fundamentos Físicos: Velocidad y Curvatura
 La aceleración centrípeta está dada por:
 a_c = \frac{v^2}{r} \quad \text{donde } r = \text{radio de giro}
 
