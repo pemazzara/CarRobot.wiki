@@ -1,4 +1,8 @@
-Sin embargo, **no es que sea "no mejor", es que están en niveles distintos de la jerarquía**. Lo que tienes aquí es un **Planificador de Trayectoria (Cerebro)**, mientras que el PID/Feedforward es el **Controlador de Actuadores (Músculo)**.
+ 
+Lo que tienemos aquí son dos niveles de jerarquía: 
+1) **Planificador de Trayectoria (Cerebro)**, mientras que en el nivel 2 tenemos al PID/Feedforward es decir, el 
+2) **Controlador de Actuadores (Músculo)**.
+
 ### 1. La Diferencia de Roles
 
 | Nivel | Componente | Responsabilidad | Matemática |
