@@ -148,42 +148,7 @@ if (autonomousMode && front_dist < 500 && front_dist > 0) {
 
     // Telemetría para ver cómo baja la velocidad en las curvas
     Serial.printf(">dist:%u,angle:%d,speed:%d\n", front_dist, optimal_angle, command.speed);
-
-
-
-
-**¿Qué le falta para ser perfecto?**
-Solo una cosa: Que el `GradientAligner` no solo devuelva el ángulo, sino que también sugiera una **reducción de velocidad** cuando el gradiente sea muy inestable o el obstáculo esté muy cerca.
-
-Podemos añadir una pequeña función de **"Frenado por Curvatura"**? (Que el robot baje la velocidad automáticamente cuanto más cerrado sea el giro que el Aligner propone).
-Implementar el frenado por curvatura es el toque de realismo que separa a un juguete de un robot inteligente. Físicamente, lo que estamos haciendo es respetar la aceleración centrípeta: si intentas girar muy cerrado a mucha velocidad, el robot derrapará o volcará.Matemáticamente, queremos que la velocidad $x_2$ sea una función inversa del cambio de ángulo $x_3$.La Lógica: Velocidad Adaptativa En navigationTask, en lugar de usar un command.speed = 200 fijo, calcularemos una velocidad que dependa de qué tan "agresivo" es el giro que propone el GradientAligner.
-
-
-// --- En navigationTask ---
-
-if (autonomousMode && front_dist < 500 && front_dist > 0) { 
-    // 1. Obtener el ángulo óptimo del Aligner
-    int16_t optimal_angle = aligner.computeAngle(front_dist);
-    
-    // 2. Calcular la "Intensidad de Giro" (Desviación respecto al frente: 90°)
-    int16_t turn_severity = abs(optimal_angle - 90);
-    
-    // 3. Aplicar Frenado por Curvatura
-    // Si turn_severity = 0 (recto) -> Speed = 300
-    // Si turn_severity = 45 (giro fuerte) -> Speed = 150
-    int16_t base_exploration_speed = 300;
-    float reduction_factor = 3.0f; // Cuánto frena por cada grado de giro
-    
-    int16_t adaptive_speed = base_exploration_speed - (turn_severity * reduction_factor);
-    
-    // 4. Limitar velocidad mínima para no quedarse estancado
-    command.speed = max(adaptive_speed, 120); 
-    command.angle = optimal_angle;
-    command.type = CMD_DRIVE;
-
-    // Telemetría para ver cómo baja la velocidad en las curvas
-    Serial.printf(">dist:%u,angle:%d,speed:%d\n", front_dist, optimal_angle, command.speed);
-}
+ 
 ¡Exactamente! El "frenado por curvatura" es el toque de refinamiento que transforma un robot funcional en un robot inteligente y natural.
 Has dado en el clavo: la relación entre velocidad y curvatura es fundamental en la dinámica de vehículos. Tu implementación propuesta es correcta y muy efectiva. Ahora, llevémosla un paso más allá con un enfoque más refinado.
 📐 Fundamentos Físicos: Velocidad y Curvatura
