@@ -1,3 +1,5 @@
+Como convencí a la IA a usar una variable adimensionada para  medir la distancia.
+
 ### Yo
 
 Dado que la velocidad del sonido es constante, estrictamente no sería necesario multiplicar los tiempos para obtener distancias 
