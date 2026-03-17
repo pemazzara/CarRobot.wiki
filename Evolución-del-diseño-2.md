@@ -277,3 +277,5 @@ Cómo podemos mejorar el GradientAligner para tener: Filtro de mediciones: Usa m
 Paso adaptativo: Paso grande al inicio, pequeño cerca del óptimo
 Histéresis: No cambiar de dirección con cambios muy pequeños
 Combinación con sensores laterales (si existen) para acelerar la convergencia
+
+
