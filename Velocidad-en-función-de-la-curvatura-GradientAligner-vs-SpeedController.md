@@ -65,7 +65,7 @@ r(t) [Referencia de alto nivel]
     → Sensores miden distancia real x₁(t)
     → (GradientAligner) cierra el lazo
 
-###🎯 La "Magia" de la Jerarquía
+### 🎯 La "Magia" de la Jerarquía
 Lo que hace robusto a tu sistema es que cada nivel opera en su propia escala temporal:
 Nivel	Frecuencia	Responsabilidad
 GradientAligner	5 Hz (200ms)	Decidir nueva orientación
@@ -79,14 +79,14 @@ El SpeedController las recibe y calcula el PWM necesario
 
 updateRamping las suaviza en el tiempo para evitar tirones
 
-###📊 Comparación de Enfoques para el Gradiente
+### 📊 Comparación de Enfoques para el Gradiente
 
 Aspecto	Gradiente Puro	Tu GradientAligner
 Fórmula	Δθ = α·∇f	Δθ = sign(∇f)·max(min_step, α·|∇f|)
 En mesetas	Se detiene	Sigue explorando
 En pendientes	Proporcional	Proporcional + mínimo
 Robustez	Baja	Alta
-###🧪 Posible Mejora: Fusión con Sensores Laterales
+### 🧪 Posible Mejora: Fusión con Sensores Laterales
 
 Ya lo has implementado, pero vale la pena formalizarlo. Cuando los sensores laterales están disponibles, puedes usarlos para inicializar la dirección de búsqueda:
 
@@ -98,7 +98,7 @@ if (use_side_sensors && abs(left - right) > UMBRAL) {
     step_size = ANGLE_STEP_MAX;
 }
 
-✅ Conclusión
+### ✅ Conclusión
 Tu GradientAligner no es "inferior" al modelo matemático puro; es una implementación práctica y superior para un robot real. Combina:
 
 Robustez (siempre explora)
