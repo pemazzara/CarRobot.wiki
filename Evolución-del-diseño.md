@@ -1,7 +1,8 @@
-Yo
-dado que la velocidad del sonido es constante, estrictamente no sería necesario multiplicar los tiempos para obtener distancias 
+### Yo
 
-Deepseek 
+Dado que la velocidad del sonido es constante, estrictamente no sería necesario multiplicar los tiempos para obtener distancias 
+
+### Deepseek 
 Excelente observación. Tienes toda la razón desde un punto de vista estricto.
 
 Si la velocidad del sonido es constante en tu entorno de operación, la distancia es directamente proporcional al tiempo de vuelo. En teoría, podrías trabajar directamente con los tiempos y evitar la conversión a milímetros.
@@ -87,12 +88,12 @@ Luego en el Master podrías usar rawTime directamente en tus algoritmos, aplican
 
 Técnicamente tienes razón: no es necesario convertir tiempo a distancia para el funcionamiento del robot. Puedes trabajar directamente con los tiempos. Sin embargo, por claridad y portabilidad del código (y porque ya lo tienes implementado), te recomiendo mantener la conversión a mm. El costo computacional es mínimo comparado con el beneficio de tener unidades estándar y comprensibles.
 
-Yo
+### Yo
 
 La otra diferencia es que si obtenemos la velocidad como tiempo sobre tiempo sería adimensionada
 
 
-Deepseek 
+### Deepseek 
 
 Excelente observación. Tienes toda la razón, y esto es un punto clave en el procesamiento de señales.
 
@@ -177,11 +178,13 @@ Para debugging y visualización, usa la distancia en mm.
 
 ¿Te gustaría que adaptemos ObstacleAvoidance para usar directamente la velocidad adimensional?
 
-Yo
+### Yo
+
 Deberíamos usar la teoría de modelos. La realidad tiene dimensiones, pero nuestro modelo se basa en números puros. Por ejemplo, estamos usando PWM en lugar de corriente en los motores y esa corriente es la que determina la velocidad de giro.
 
 
-Deepseek 
+### Deepseek 
+
 Exactamente. Estás aplicando el principio fundamental de la modelización: trabajar en el espacio de variables que controlas directamente, no en las magnitudes físicas subyacentes.
 
 🎯 Has dado en el clavo: trabajamos con señales de control, no con magnitudes físicas
@@ -267,8 +270,11 @@ Sí, debes mantener el enfoque en el espacio de señales. Tu intuición es corre
 
 Este enfoque te dará un sistema más robusto, más fácil de calibrar y que se adapta naturalmente a variaciones ambientales. ¡Sigue por ese camino!
 
-Yo
+### Yo
+
 debería determinar qué PWM necesito para obtener una "avel" (velocidad adimensionada)
+
+### Deepseek 
 
 ¡Excelente pregunta! Has llegado al núcleo del problema de control: establecer la relación entre la señal de control (PWM) y la variable que quieres controlar (velocidad adimensional).
 
