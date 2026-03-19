@@ -1,6 +1,7 @@
 Puede ser útil crear una clase que maneje los estados del sistema :
 
 // system_state.h
+
 typedef enum {
     SYSTEM_STATE_BOOT = 0,
     SYSTEM_STATE_CALIBRATE,
@@ -56,6 +57,90 @@ public:
     }
 };
 
+
+Definitivamente es una excelente idea. Implementar una **Máquina de Estados (FSM - Finite State Machine)** centralizada es un estándar en sistemas embebidos y robótica por una razón simple: evita que el comportamiento del sistema se vuelva impredecible al crecer el código.
+
+Tu enfoque actual es sólido porque introduce una **jerarquía básica**, lo cual es un paso hacia una *Hierarchical State Machine* (HSM).
+
+Aquí te detallo por qué es útil y cómo podrías llevarlo al siguiente nivel:
+
+---
+
+## Ventajas de tu enfoque
+* **Fuente única de verdad:** Evitas tener variables como `bool is_running`, `bool emergency_stop`, etc., dispersas por todo el código, que a menudo terminan en estados contradictorios.
+* **Legibilidad:** `SystemState::isManual()` es mucho más descriptivo que `if (state == 2 && substate == 1)`.
+* **Seguridad:** Al validar en `setManualMode` que el estado base sea `READY`, proteges al sistema de saltar a modos operativos si no ha sido calibrado o si hay un error.
+
+---
+
+## Sugerencias para mejorar la implementación
+
+### 1. Centralizar las transiciones
+En lugar de tener muchos métodos `setXXX`, podrías usar una función de transición central. Esto te permite depurar más fácilmente (por ejemplo, imprimiendo por consola cada vez que el estado cambia).
+
+
+
+### 2. Manejo de "Callbacks" (Entrada y Salida)
+A menudo, al entrar en un estado (como `EMERGENCY`), necesitas hacer algo inmediato (detener motores). Tu clase podría manejar esto:
+
+```cpp
+static bool transitionToBaseState(SystemBaseState_t newState) {
+    if (currentBaseState == newState) return true;
+    
+    // Lógica de salida del estado anterior
+    if (currentBaseState == SYSTEM_STATE_READY) {
+        stopAllActuators(); 
+    }
+
+    currentBaseState = newState;
+
+    // Lógica de entrada al nuevo estado
+    if (newState == SYSTEM_STATE_EMERGENCY) {
+        triggerAlarm();
+    }
+    return true;
+}
+```
+
+### 3. Consideración sobre el uso de `static`
+El uso de miembros `static` es común en Arduino/C++ embebido para ahorrar memoria y evitar instanciación innecesaria. Sin embargo, asegúrate de inicializar esas variables en tu archivo `.cpp`:
+```cpp
+// system_state.cpp
+SystemBaseState_t SystemState::currentBaseState = SYSTEM_STATE_BOOT;
+ReadySubState_t SystemState::currentReadySubState = READY_SUBSTATE_IDLE;
+```
+
+---
+
+## Ejemplo de evolución: Estructura recomendada
+
+Si tu proyecto crece, podrías organizar los estados de forma que el "Loop" principal sea extremadamente limpio:
+
+```cpp
+void loop() {
+    switch (SystemState::getState()) {
+        case SYSTEM_STATE_BOOT:
+            doBootSequence();
+            break;
+        case SYSTEM_STATE_READY:
+            if (SystemState::isAutonomous()) {
+                handleAutonomousNavigation();
+            } else {
+                handleManualControl();
+            }
+            break;
+        case SYSTEM_STATE_EMERGENCY:
+            handleSafeMode();
+            break;
+        // ...
+    }
+}
+```
+
+## ¿Es útil para ti ahora?
+**Sí, especialmente por los subestados de READY.** Separar la "infraestructura" del sistema (Boot, Calibración, Error) de la "operación" (Manual, Autónomo) es una decisión de arquitectura muy madura.
+
+¿Te gustaría que te ayude a implementar un sistema de **logs o eventos** para que el sistema te avise automáticamente por consola cada vez que cambie de estado?
 🔄 Estrategia: Estado Maestro + Réplica Esclava
 1. Definir estructura para comunicación de estados (común a ambos)
 cpp
