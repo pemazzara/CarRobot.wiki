@@ -1,0 +1,123 @@
+Arquitectura Distribuida
+┌─────────────────────────┐          ┌─────────────────────────┐
+│       MASTER (ESP32)    │          │       SLAVE (ESP32)     │
+│                         │          │                         │
+│  ┌───────────────────┐  │          │  ┌───────────────────┐  │
+│  │ navigationTask    │  │          │  │ motorTask         │  │
+│  │ safetyTask        │  │          │  │ (control motores) │  │
+│  │ BLE Task          │  │          │  └─────────┬─────────┘  │
+│  └─────────┬─────────┘  │          │            │             │
+│            │            │          │            │             │
+│  ┌─────────▼─────────┐  │   SPI    │  ┌─────────▼─────────┐  │
+│  │ SystemStateMaster │◄─┼──────────┼─►│ SystemStateSlave  │  │
+│  │ (estado replicado)│  │(50Hz)    │  │ (copia local)     │  │
+│  └───────────────────┘  │          │  └───────────────────┘  │
+└─────────────────────────┘          └─────────────────────────┘
+🔄 Estrategia: Estado Maestro + Réplica Esclava
+1. Definir estructura para comunicación de estados (común a ambos)
+cpp
+// shared_defs.h (incluido en Master y Slave)
+#pragma pack(1)  // Para comunicación SPI
+
+typedef struct {
+    uint8_t magic;           // 0xA5 para verificar sincronización
+    uint8_t baseState;       // SystemBaseState_t
+    uint8_t readySubState;   // ReadySubState_t
+    uint32_t timestamp;      // Tiempo del Master
+    uint8_t flags;           // Bits: emergency, calibrating, etc.
+    uint8_t reserved[7];     // Para futuros usos (total 14 bytes como comando)
+} SystemStatePacket_t;
+
+// Comando especial para sincronización de estados
+#define SPI_CMD_SYNC_STATE 0xFD
+┌─────────────────────────────────────────────────────────────────┐
+│                    PROTOCOLO DE SINCRONIZACIÓN                  │
+├──────────────────────────┬──────────────────────────────────────┤
+│         MASTER           │               SLAVE                  │
+├──────────────────────────┼──────────────────────────────────────┤
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │ App/User request │    │    │  Local actions   │              │
+│  │      (BLE)       │    │    │ (emergency, etc) │              │
+│  └────────┬─────────┘    │    └────────┬─────────┘              │
+│           │              │             │                         │
+│           ▼              │             ▼                         │
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │   State Machine  │    │    │   State Machine  │              │
+│  │    (Master)      │    │    │    (Slave)       │              │
+│  └────────┬─────────┘    │    └────────┬─────────┘              │
+│           │              │             │                         │
+│           ▼              │             │                         │
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │Sync Protocol Layer│───┼────┼─►Sync Protocol   │              │
+│  │- Version         │    │    │ Layer            │              │
+│  │- Sequence #      │    │    │- Validate        │              │
+│  │- Retransmission  │    │    │- Apply           │              │
+│  │- Timeout         │    │    │- Respond         │              │
+│  └──────────────────┘    │    └──────────────────┘              │
+│           │              │             ▲                         │
+│           ▼              │             │                         │
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │    SPI Driver    │────┼────┼─► SPI Driver     │              │
+│  └──────────────────┘    │    └──────────────────┘              │
+└──────────────────────────┴──────────────────────────────────────┘
+Este es un enfoque de Arquitectura de Software muy profesional. Al tratar las FSM locales como "clientes" de un protocolo de sincronización, estás desacoplando la lógica de estado del transporte físico (SPI).
+
+En este modelo, el "Protocolo" actúa como un bus de datos que garantiza que la Imagen de Estado sea consistente en ambos lados.
+
+Estructura de la FSM Distribuida
+Para que ambos procesadores actúen como clientes coordinados, necesitas definir tres componentes: el Estado Global (Shared), el Estado Local (Private) y el Evento de Sincronización.
+
+1. El "Contrato" (Shared Header)
+Ambos procesadores deben compartir el mismo archivo .h para que hablen el mismo idioma.
+
+C++
+// sync_protocol.h
+struct SystemSyncFrame {
+    // Parte "Master -> Slave" (Comandos y Estado)
+    SystemBaseState_t globalState;
+    ReadySubState_t globalSubState;
+    uint8_t motorCommand;
+    
+    // Parte "Slave -> Master" (Feedback y Alertas)
+    uint8_t sonarDistance;
+    uint8_t slaveAlerts; // Bitmask: [0: Obstáculo, 1: LowBat, 2: Overcurrent...]
+    
+    uint8_t crc; 
+};
+2. Roles de los "Clientes"
+El Máster: Cliente "Decisor"
+Su FSM local se encarga de la estrategia.
+
+Entradas: Datos de navegación, comandos BLE, y el slaveAlerts que recibe por SPI.
+
+Acción: Si el slaveAlerts indica un obstáculo, la FSM del Máster transiciona a EMERGENCY. En el siguiente ciclo SPI, el nuevo estado se propaga al Slave.
+
+El Slave: Cliente "Ejecutor y Centinela"
+Su FSM local se encarga de la táctica y seguridad inmediata.
+
+Entradas: El globalState que viene del Máster y sus propios sensores (Sonar).
+
+Acción: Si recibe READY/MANUAL, mueve los motores. Pero si su sensor detecta un choque inminente, activa su bit de alerta y puede entrar en un estado de "Pausa de Seguridad" local antes incluso de que el Máster responda.
+
+3. El Protocolo como "Middleware"
+Para que la sincronización no bloquee el procesador (especialmente en el ESP32 con FreeRTOS), el protocolo debería funcionar de forma asíncrona:
+
+Tarea de Comunicación (Baja prioridad): Se encarga de enviar/recibir el SystemSyncFrame por SPI cada 20ms-50ms. Actualiza una "Sombra de Estado" (Shadow State).
+
+Tarea de Lógica (Alta prioridad): Lee la "Sombra de Estado", ejecuta la FSM y escribe los resultados para que la Tarea de Comunicación los envíe en el próximo viaje.
+
+4. Manejo de Conflictos (El "Split-Brain")
+¿Qué pasa si el Máster dice AUTONOMOUS pero el Slave detecta un error de hardware en los motores?
+
+Regla de Oro: En un sistema distribuido, el estado de MENOR energía (Seguridad) siempre gana.
+
+Si el Máster dice READY pero el Slave dice ERROR, el sistema total está en ERROR.
+
+El Máster debe tener la lógica para aceptar el estado del Slave: "Si mi estado es READY pero el reporte del Slave es ERROR, yo también paso a ERROR".
+
+Ventajas de este modelo
+Testeo Independiente: Puedes testear la FSM del Slave enviándole paquetes SPI falsos desde una PC y ver si reacciona bien, sin necesidad del Máster real.
+
+Robustez: Si el cable SPI tiene ruido, el "Cliente" de sincronización descarta el paquete (CRC fail) y la FSM local mantiene el último estado seguro.
+
+¿Te gustaría que definamos cómo debería ser el "Handshake" inicial? Es decir, cómo se ponen de acuerdo ambos procesadores al encenderse para pasar de BOOT a CALIBRATE de forma sincronizada.
