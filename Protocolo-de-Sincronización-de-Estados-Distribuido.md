@@ -1042,9 +1042,564 @@ App (BLE) ──► Master ──► SPI ──► Slave ──► ACK ──►
 
 ¿Te gustaría que profundice en algún aspecto específico, como la gestión de errores o la recuperación ante fallos de comunicación?
 
+Es decir, para que la clase SystemState funcione en este entorno, necesitamos transformarla en un Protocolo de Sincronización.
 
+¡Exactamente! Has dado en el clavo. Lo que necesitamos no es una clase de estado tradicional, sino un Protocolo de Sincronización de Estados Distribuido.
 
+La clase SystemState se convierte en el cliente de este protocolo, que maneja la complejidad de mantener dos sistemas coherentes.
 
+🌐 Protocolo de Sincronización de Estados Distribuido
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    PROTOCOLO DE SINCRONIZACIÓN                  │
+├──────────────────────────┬──────────────────────────────────────┤
+│         MASTER           │               SLAVE                  │
+├──────────────────────────┼──────────────────────────────────────┤
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │ App/User request │    │    │  Local actions   │              │
+│  │      (BLE)       │    │    │ (emergency, etc) │              │
+│  └────────┬─────────┘    │    └────────┬─────────┘              │
+│           │              │             │                         │
+│           ▼              │             ▼                         │
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │   State Machine  │    │    │   State Machine  │              │
+│  │    (Master)      │    │    │    (Slave)       │              │
+│  └────────┬─────────┘    │    └────────┬─────────┘              │
+│           │              │             │                         │
+│           ▼              │             │                         │
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │Sync Protocol Layer│───┼────┼─►Sync Protocol   │              │
+│  │- Version         │    │    │ Layer            │              │
+│  │- Sequence #      │    │    │- Validate        │              │
+│  │- Retransmission  │    │    │- Apply           │              │
+│  │- Timeout         │    │    │- Respond         │              │
+│  └──────────────────┘    │    └──────────────────┘              │
+│           │              │             ▲                         │
+│           ▼              │             │                         │
+│  ┌──────────────────┐    │    ┌──────────────────┐              │
+│  │    SPI Driver    │────┼────┼─► SPI Driver     │              │
+│  └──────────────────┘    │    └──────────────────┘              │
+└──────────────────────────┴──────────────────────────────────────┘
+```
+
+📦 Implementación del Protocolo
+
+1. Definición del Protocolo (shared_protocol.h)
+
+```cpp
+// shared_protocol.h - Incluido en Master y Slave
+#ifndef SHARED_PROTOCOL_H
+#define SHARED_PROTOCOL_H
+
+#include <stdint.h>
+
+// Versión del protocolo
+#define SYNC_PROTOCOL_VERSION 0x01
+
+// Tipos de mensajes de sincronización
+typedef enum {
+    SYNC_MSG_STATE_UPDATE = 0x01,     // Master → Slave: nuevo estado
+    SYNC_MSG_STATE_ACK = 0x02,         // Slave → Master: confirmación
+    SYNC_MSG_STATE_NACK = 0x03,        // Slave → Master: rechazo
+    SYNC_MSG_STATE_REQUEST = 0x04,     // Slave → Master: solicitud de estado
+    SYNC_MSG_HEARTBEAT = 0x05,         // Bidireccional: keep-alive
+    SYNC_MSG_RESYNC = 0x06             // Master → Slave: resincronización forzada
+} SyncMessageType_t;
+
+// Estados de sincronización
+typedef enum {
+    SYNC_STATE_DISCONNECTED = 0,
+    SYNC_STATE_CONNECTING,
+    SYNC_STATE_SYNCED,
+    SYNC_STATE_OUT_OF_SYNC,
+    SYNC_STATE_RESYNCING
+} SyncState_t;
+
+// Cabecera común para todos los mensajes de sincronización
+#pragma pack(1)
+typedef struct {
+    uint8_t protocol_version;    // Versión del protocolo
+    uint8_t message_type;        // SyncMessageType_t
+    uint16_t sequence_number;    // Número de secuencia (para detectar pérdidas)
+    uint32_t timestamp;          // Tiempo del Master (para sincronización)
+    uint16_t checksum;           // Checksum del payload
+} SyncHeader_t;
+
+// Mensaje de actualización de estado
+typedef struct {
+    SyncHeader_t header;
+    uint8_t base_state;          // SystemBaseState_t
+    uint8_t ready_substate;      // ReadySubState_t
+    uint8_t flags;                // Bits: emergency, calibrating, etc.
+    uint32_t context;             // Contexto adicional (ej: razón del cambio)
+    uint8_t reserved[4];          // Para futuro uso
+} SyncStateMessage_t;
+
+// Mensaje de confirmación
+typedef struct {
+    SyncHeader_t header;
+    uint8_t acked_sequence;      // Qué secuencia estamos confirmando
+    uint8_t status;               // Estado actual del Slave
+    uint32_t slave_timestamp;     // Tiempo del Slave
+} SyncAckMessage_t;
+
+// Mensaje de heartbeat
+typedef struct {
+    SyncHeader_t header;
+    uint32_t uptime;              // Tiempo de actividad
+    uint8_t load;                  // Carga de CPU aproximada
+} SyncHeartbeatMessage_t;
+
+// Unión de todos los mensajes posibles (14 bytes como los comandos SPI)
+typedef union {
+    SyncHeader_t header;
+    SyncStateMessage_t state_msg;
+    SyncAckMessage_t ack_msg;
+    SyncHeartbeatMessage_t heartbeat;
+    uint8_t raw[14];  // Mismo tamaño que ControlCommand_t
+} SyncProtocolMessage_t;
+
+#endif
+```
+
+2. Protocolo de Sincronización - Master
+
+```cpp
+// sync_protocol_master.h
+#ifndef SYNC_PROTOCOL_MASTER_H
+#define SYNC_PROTOCOL_MASTER_H
+
+#include "shared_protocol.h"
+#include "system_state_master.h"
+
+class SyncProtocolMaster {
+private:
+    // Estado del protocolo
+    static SyncState_t syncState;
+    static uint16_t nextSequenceNumber;
+    static uint16_t lastAckedSequence;
+    static uint32_t lastHeartbeatTime;
+    static uint32_t lastSyncAttempt;
+    static uint8_t retryCount;
+    
+    // Buffer para mensajes pendientes
+    static SyncProtocolMessage_t pendingMessage;
+    static bool hasPendingMessage;
+    
+    // Callbacks
+    static void (*onSyncEstablished)();
+    static void (*onSyncLost)();
+    static void (*onStateConflict)(uint8_t masterState, uint8_t slaveState);
+    
+public:
+    static void begin();
+    
+    // Envío de mensajes
+    static bool sendStateUpdate(SystemBaseState_t baseState, 
+                                ReadySubState_t readyState,
+                                uint32_t context = 0);
+    static bool sendHeartbeat();
+    static bool sendResync();
+    
+    // Procesamiento de respuestas (llamado desde SPI)
+    static bool processResponse(const SyncProtocolMessage_t& response);
+    
+    // Gestión de timeout (llamar periódicamente)
+    static void checkTimeouts();
+    
+    // Estado actual
+    static bool isSynced() { return syncState == SYNC_STATE_SYNCED; }
+    static SyncState_t getSyncState() { return syncState; }
+    
+    // Configuración de callbacks
+    static void setOnSyncEstablished(void (*cb)()) { onSyncEstablished = cb; }
+    static void setOnSyncLost(void (*cb)()) { onSyncLost = cb; }
+    static void setOnStateConflict(void (*cb)(uint8_t, uint8_t)) { 
+        onStateConflict = cb; 
+    }
+};
+
+#endif
+```
+
+```cpp
+// sync_protocol_master.cpp
+#include "sync_protocol_master.h"
+#include <Arduino.h>
+
+// Inicialización de estáticos
+SyncState_t SyncProtocolMaster::syncState = SYNC_STATE_DISCONNECTED;
+uint16_t SyncProtocolMaster::nextSequenceNumber = 0;
+uint16_t SyncProtocolMaster::lastAckedSequence = 0;
+uint32_t SyncProtocolMaster::lastHeartbeatTime = 0;
+uint32_t SyncProtocolMaster::lastSyncAttempt = 0;
+uint8_t SyncProtocolMaster::retryCount = 0;
+SyncProtocolMessage_t SyncProtocolMaster::pendingMessage;
+bool SyncProtocolMaster::hasPendingMessage = false;
+void (*SyncProtocolMaster::onSyncEstablished)() = NULL;
+void (*SyncProtocolMaster::onSyncLost)() = NULL;
+void (*SyncProtocolMaster::onStateConflict)(uint8_t, uint8_t) = NULL;
+
+void SyncProtocolMaster::begin() {
+    syncState = SYNC_STATE_CONNECTING;
+    nextSequenceNumber = random(0xFFFF);  // Secuencia inicial aleatoria
+    lastHeartbeatTime = millis();
+    lastSyncAttempt = millis();
+    
+    Serial.println("📡 Sync Protocol Master iniciado");
+}
+
+bool SyncProtocolMaster::sendStateUpdate(SystemBaseState_t baseState, 
+                                         ReadySubState_t readyState,
+                                         uint32_t context) {
+    // Preparar mensaje
+    SyncProtocolMessage_t msg;
+    msg.state_msg.header.protocol_version = SYNC_PROTOCOL_VERSION;
+    msg.state_msg.header.message_type = SYNC_MSG_STATE_UPDATE;
+    msg.state_msg.header.sequence_number = nextSequenceNumber++;
+    msg.state_msg.header.timestamp = millis();
+    msg.state_msg.base_state = baseState;
+    msg.state_msg.ready_substate = readyState;
+    msg.state_msg.flags = 0;
+    msg.state_msg.context = context;
+    
+    // Calcular checksum (simplificado)
+    uint16_t checksum = 0;
+    uint8_t* bytes = (uint8_t*)&msg;
+    for (int i = 0; i < sizeof(SyncProtocolMessage_t) - 2; i++) {
+        checksum += bytes[i];
+    }
+    msg.state_msg.header.checksum = checksum;
+    
+    // Guardar como pendiente hasta recibir ACK
+    pendingMessage = msg;
+    hasPendingMessage = true;
+    
+    // Enviar por SPI (a través del driver)
+    extern bool spiSendSyncMessage(const SyncProtocolMessage_t& msg);
+    bool sent = spiSendSyncMessage(msg);
+    
+    if (sent) {
+        Serial.printf("📤 Sync: Enviado estado %d/%d (seq: %d)\n", 
+                     baseState, readyState, msg.state_msg.header.sequence_number);
+        lastSyncAttempt = millis();
+    }
+    
+    return sent;
+}
+
+bool SyncProtocolMaster::processResponse(const SyncProtocolMessage_t& response) {
+    // Verificar versión del protocolo
+    if (response.header.protocol_version != SYNC_PROTOCOL_VERSION) {
+        Serial.println("⚠️ Sync: Versión de protocolo incompatible");
+        return false;
+    }
+    
+    switch (response.header.message_type) {
+        case SYNC_MSG_STATE_ACK: {
+            // Confirmación de estado
+            uint16_t ackedSeq = response.ack_msg.acked_sequence;
+            if (hasPendingMessage && 
+                pendingMessage.state_msg.header.sequence_number == ackedSeq) {
+                
+                hasPendingMessage = false;
+                lastAckedSequence = ackedSeq;
+                retryCount = 0;
+                
+                Serial.printf("✅ Sync: ACK recibido para seq %d\n", ackedSeq);
+                
+                // Si estábamos conectando, ahora estamos sincronizados
+                if (syncState == SYNC_STATE_CONNECTING) {
+                    syncState = SYNC_STATE_SYNCED;
+                    if (onSyncEstablished) onSyncEstablished();
+                }
+            }
+            break;
+        }
+        
+        case SYNC_MSG_STATE_NACK: {
+            // Rechazo del Slave - posible conflicto
+            Serial.println("⚠️ Sync: NACK recibido - posible conflicto");
+            if (onStateConflict) {
+                onStateConflict(pendingMessage.state_msg.base_state,
+                               response.ack_msg.status);
+            }
+            
+            // Reintentar o resincronizar
+            if (retryCount < 3) {
+                retryCount++;
+                // Reenviar mensaje pendiente
+                spiSendSyncMessage(pendingMessage);
+            } else {
+                // Demasiados reintentos, forzar resincronización
+                sendResync();
+            }
+            break;
+        }
+        
+        case SYNC_MSG_HEARTBEAT: {
+            // Heartbeat del Slave
+            lastHeartbeatTime = millis();
+            if (syncState == SYNC_STATE_SYNCED) {
+                // Responder con nuestro heartbeat
+                sendHeartbeat();
+            }
+            break;
+        }
+        
+        default:
+            break;
+    }
+    
+    return true;
+}
+
+void SyncProtocolMaster::checkTimeouts() {
+    uint32_t now = millis();
+    
+    // Timeout de heartbeat (500ms sin respuesta)
+    if (syncState == SYNC_STATE_SYNCED && now - lastHeartbeatTime > 500) {
+        Serial.println("⚠️ Sync: Heartbeat timeout");
+        syncState = SYNC_STATE_OUT_OF_SYNC;
+        if (onSyncLost) onSyncLost();
+    }
+    
+    // Timeout de mensaje pendiente (100ms sin ACK)
+    if (hasPendingMessage && now - lastSyncAttempt > 100) {
+        if (retryCount < 3) {
+            retryCount++;
+            Serial.printf("⏱️ Sync: Reintentando seq %d (%d/3)\n", 
+                         pendingMessage.state_msg.header.sequence_number, retryCount);
+            spiSendSyncMessage(pendingMessage);
+            lastSyncAttempt = now;
+        } else {
+            // Demasiados reintentos
+            Serial.println("❌ Sync: Fallaron reintentos - resincronizando");
+            hasPendingMessage = false;
+            syncState = SYNC_STATE_OUT_OF_SYNC;
+            sendResync();
+        }
+    }
+}
+
+bool SyncProtocolMaster::sendHeartbeat() {
+    SyncProtocolMessage_t msg;
+    msg.heartbeat.header.protocol_version = SYNC_PROTOCOL_VERSION;
+    msg.heartbeat.header.message_type = SYNC_MSG_HEARTBEAT;
+    msg.heartbeat.header.sequence_number = nextSequenceNumber++;
+    msg.heartbeat.header.timestamp = millis();
+    msg.heartbeat.uptime = millis() / 1000;
+    msg.heartbeat.load = 0;  // Estimar carga
+    
+    return spiSendSyncMessage(msg);
+}
+
+bool SyncProtocolMaster::sendResync() {
+    Serial.println("🔄 Sync: Solicitando resincronización");
+    
+    SyncProtocolMessage_t msg;
+    msg.header.protocol_version = SYNC_PROTOCOL_VERSION;
+    msg.header.message_type = SYNC_MSG_RESYNC;
+    msg.header.sequence_number = nextSequenceNumber++;
+    msg.header.timestamp = millis();
+    
+    bool sent = spiSendSyncMessage(msg);
+    if (sent) {
+        syncState = SYNC_STATE_RESYNCING;
+    }
+    
+    return sent;
+}
+```
+
+3. Protocolo de Sincronización - Slave
+
+```cpp
+// sync_protocol_slave.h
+#ifndef SYNC_PROTOCOL_SLAVE_H
+#define SYNC_PROTOCOL_SLAVE_H
+
+#include "shared_protocol.h"
+#include "system_state_slave.h"
+
+class SyncProtocolSlave {
+private:
+    static SyncState_t syncState;
+    static uint16_t lastReceivedSequence;
+    static uint32_t lastMasterTimestamp;
+    static uint32_t lastMasterHeartbeat;
+    static uint32_t timeOffset;  // Diferencia de tiempo con Master
+    
+    // Buffer de últimos estados para detección de conflictos
+    static struct {
+        uint32_t timestamp;
+        uint8_t baseState;
+        uint8_t readyState;
+    } lastStates[5];  // Circular buffer de últimos 5 estados
+    
+public:
+    static void begin();
+    
+    // Procesar mensaje entrante (llamado desde SPI)
+    static bool processMessage(const SyncProtocolMessage_t& msg, 
+                               SyncProtocolMessage_t& response);
+    
+    // Estado actual
+    static bool isSynced() { return syncState == SYNC_STATE_SYNCED; }
+    static uint32_t getMasterTime();  // Tiempo sincronizado con Master
+    
+    // Eventos locales que requieren notificar al Master
+    static void notifyLocalEmergency(uint32_t reason);
+};
+
+#endif
+```
+
+```cpp
+// sync_protocol_slave.cpp
+#include "sync_protocol_slave.h"
+#include <Arduino.h>
+
+SyncState_t SyncProtocolSlave::syncState = SYNC_STATE_DISCONNECTED;
+uint16_t SyncProtocolSlave::lastReceivedSequence = 0;
+uint32_t SyncProtocolSlave::lastMasterTimestamp = 0;
+uint32_t SyncProtocolSlave::lastMasterHeartbeat = 0;
+uint32_t SyncProtocolSlave::timeOffset = 0;
+decltype(SyncProtocolSlave::lastStates) SyncProtocolSlave::lastStates = {0};
+
+void SyncProtocolSlave::begin() {
+    syncState = SYNC_STATE_CONNECTING;
+    lastMasterHeartbeat = millis();
+    Serial.println("📡 Sync Protocol Slave iniciado");
+}
+
+bool SyncProtocolSlave::processMessage(const SyncProtocolMessage_t& msg, 
+                                       SyncProtocolMessage_t& response) {
+    
+    // Verificar versión
+    if (msg.header.protocol_version != SYNC_PROTOCOL_VERSION) {
+        return false;
+    }
+    
+    // Actualizar tiempo del Master (para sincronización de reloj)
+    lastMasterTimestamp = msg.header.timestamp;
+    timeOffset = lastMasterTimestamp - millis();
+    
+    switch (msg.header.message_type) {
+        case SYNC_MSG_STATE_UPDATE: {
+            // Nuevo estado solicitado por Master
+            SystemBaseState_t newBase = (SystemBaseState_t)msg.state_msg.base_state;
+            ReadySubState_t newReady = (ReadySubState_t)msg.state_msg.ready_substate;
+            
+            // Verificar si podemos aceptar el cambio
+            bool canAccept = SystemStateSlave::validateStateChange(newBase, newReady);
+            
+            // Preparar respuesta
+            response.header.protocol_version = SYNC_PROTOCOL_VERSION;
+            response.header.message_type = canAccept ? SYNC_MSG_STATE_ACK : SYNC_MSG_STATE_NACK;
+            response.header.sequence_number = msg.header.sequence_number;
+            response.header.timestamp = millis();
+            response.ack_msg.acked_sequence = msg.header.sequence_number;
+            response.ack_msg.status = SystemStateSlave::getCurrentState();
+            response.ack_msg.slave_timestamp = millis();
+            
+            if (canAccept) {
+                // Aplicar nuevo estado
+                SystemStateSlave::applyState(newBase, newReady, msg.state_msg.context);
+                
+                // Guardar en historial
+                for (int i = 4; i > 0; i--) {
+                    lastStates[i] = lastStates[i-1];
+                }
+                lastStates[0].timestamp = millis();
+                lastStates[0].baseState = newBase;
+                lastStates[0].readyState = newReady;
+                
+                lastReceivedSequence = msg.header.sequence_number;
+                syncState = SYNC_STATE_SYNCED;
+                lastMasterHeartbeat = millis();
+            }
+            
+            return true;
+        }
+        
+        case SYNC_MSG_HEARTBEAT: {
+            // Heartbeat del Master
+            lastMasterHeartbeat = millis();
+            
+            // Responder con nuestro heartbeat
+            response.header.protocol_version = SYNC_PROTOCOL_VERSION;
+            response.header.message_type = SYNC_MSG_HEARTBEAT;
+            response.header.sequence_number = msg.header.sequence_number;
+            response.header.timestamp = millis();
+            response.heartbeat.uptime = millis() / 1000;
+            
+            return true;
+        }
+        
+        case SYNC_MSG_RESYNC: {
+            // Resincronización forzada
+            Serial.println("🔄 Sync Slave: Resincronizando");
+            
+            // Resetear estado local
+            SystemStateSlave::resetToSafeState();
+            
+            // Confirmar
+            response.header.protocol_version = SYNC_PROTOCOL_VERSION;
+            response.header.message_type = SYNC_MSG_STATE_ACK;
+            response.header.sequence_number = msg.header.sequence_number;
+            
+            syncState = SYNC_STATE_SYNCED;
+            lastMasterHeartbeat = millis();
+            
+            return true;
+        }
+        
+        default:
+            return false;
+    }
+}
+
+uint32_t SyncProtocolSlave::getMasterTime() {
+    return millis() + timeOffset;
+}
+
+void SyncProtocolSlave::notifyLocalEmergency(uint32_t reason) {
+    // Enviar mensaje especial al Master (se implementaría como comando SPI)
+    // Esto permite que el Slave inicie cambios de estado
+    Serial.printf("🚨 Sync Slave: Emergencia local - razón %lu\n", reason);
+    
+    // Aquí se enviaría un mensaje especial al Master
+    // (requiere extensión del protocolo)
+}
+```
+
+4. Integración con SystemState
+
+Ahora SystemStateMaster y SystemStateSlave se convierten en clientes del protocolo:
+
+```cpp
+// system_state_master.cpp - Versión simplificada usando el protocolo
+bool SystemStateMaster::requestStateChange(SystemBaseState_t newBase, 
+                                          ReadySubState_t newReady) {
+    // Validar transición localmente
+    if (!isValidTransition(currentBaseState, newBase)) return false;
+    
+    // Usar el protocolo para enviar el cambio
+    return SyncProtocolMaster::sendStateUpdate(newBase, newReady, 0);
+}
+
+// Callback cuando se establece sincronización
+void onSyncEstablished() {
+    Serial.println("✅ Sistema sincronizado - Listo para operar");
+    SystemStateMaster::setSyncState(true);
+}
+
+// Callback cuando se pierde sincronización
+void onSyncLost() {
+    Serial.println("⚠️ Sincronización perdida - Modo seguro");
+   
 
 
 
