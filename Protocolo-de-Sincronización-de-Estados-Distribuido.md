@@ -672,6 +672,7 @@ void motorTask(void *pvParameters) {
 
 ¿Te gustaría que desarrollemos algún aspecto específico, como la integración con la app para cambios de modo o la gestión de errores?
 
+Si, el problema principal es que el sistema es distribuido, motorTask se encuentra en el SPI Slave, mientras que navigationTask y safetyTask en el Master
 
 
 
@@ -679,53 +680,11 @@ void motorTask(void *pvParameters) {
 
 
 
-🔄 Estrategia: Estado Maestro + Réplica Esclava
-1. Definir estructura para comunicación de estados (común a ambos)
-cpp
-// shared_defs.h (incluido en Master y Slave)
-#pragma pack(1)  // Para comunicación SPI
 
-typedef struct {
-    uint8_t magic;           // 0xA5 para verificar sincronización
-    uint8_t baseState;       // SystemBaseState_t
-    uint8_t readySubState;   // ReadySubState_t
-    uint32_t timestamp;      // Tiempo del Master
-    uint8_t flags;           // Bits: emergency, calibrating, etc.
-    uint8_t reserved[7];     // Para futuros usos (total 14 bytes como comando)
-} SystemStatePacket_t;
 
-// Comando especial para sincronización de estados
-#define SPI_CMD_SYNC_STATE 0xFD
-┌─────────────────────────────────────────────────────────────────┐
-│                    PROTOCOLO DE SINCRONIZACIÓN                  │
-├──────────────────────────┬──────────────────────────────────────┤
-│         MASTER           │               SLAVE                  │
-├──────────────────────────┼──────────────────────────────────────┤
-│  ┌──────────────────┐    │    ┌──────────────────┐              │
-│  │ App/User request │    │    │  Local actions   │              │
-│  │      (BLE)       │    │    │ (emergency, etc) │              │
-│  └────────┬─────────┘    │    └────────┬─────────┘              │
-│           │              │             │                         │
-│           ▼              │             ▼                         │
-│  ┌──────────────────┐    │    ┌──────────────────┐              │
-│  │   State Machine  │    │    │   State Machine  │              │
-│  │    (Master)      │    │    │    (Slave)       │              │
-│  └────────┬─────────┘    │    └────────┬─────────┘              │
-│           │              │             │                         │
-│           ▼              │             │                         │
-│  ┌──────────────────┐    │    ┌──────────────────┐              │
-│  │Sync Protocol Layer│───┼────┼─►Sync Protocol   │              │
-│  │- Version         │    │    │ Layer            │              │
-│  │- Sequence #      │    │    │- Validate        │              │
-│  │- Retransmission  │    │    │- Apply           │              │
-│  │- Timeout         │    │    │- Respond         │              │
-│  └──────────────────┘    │    └──────────────────┘              │
-│           │              │             ▲                         │
-│           ▼              │             │                         │
-│  ┌──────────────────┐    │    ┌──────────────────┐              │
-│  │    SPI Driver    │────┼────┼─► SPI Driver     │              │
-│  └──────────────────┘    │    └──────────────────┘              │
-└──────────────────────────┴──────────────────────────────────────┘
+
+
+🔄 ───┘
 Este es un enfoque de Arquitectura de Software muy profesional. Al tratar las FSM locales como "clientes" de un protocolo de sincronización, estás desacoplando la lógica de estado del transporte físico (SPI).
 
 En este modelo, el "Protocolo" actúa como un bus de datos que garantiza que la Imagen de Estado sea consistente en ambos lados.
