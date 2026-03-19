@@ -1,3 +1,4 @@
+
 Se trataría de desarrollar una FSM en un sistema distribuido en dos procesadores.
 
 Desarrollar una **FSM Distribuida** es subir de nivel en la ingeniería de sistemas. El reto no es solo programar los estados, sino garantizar que ambos procesadores "vean" la misma realidad al mismo tiempo. En un entorno de SPI, donde el Master dicta el ritmo pero el Slave tiene los sensores críticos (Sonar), el diseño debe ser **determinista**.
@@ -84,3 +85,64 @@ El ruido de los motores puede corromper un byte. Si el bit de `SYSTEM_STATE` cam
 Si el **Máster** quiere ir en `AUTONOMOUS` pero el **Slave** ve un obstáculo por el sonar, ¿debería el Slave tener permiso para detener los motores por su cuenta antes de avisar al Máster, o debe esperar la orden de vuelta?
 
 **¿Te gustaría que diseñemos la estructura de la función de comprobación de errores (CRC) para asegurar que los cambios de estado sean 100% fiables?**
+
+
+No deberíamos tener el mismo protocolo en ambos. Al tratar las FSM locales como "clientes" de un protocolo de sincronización, estás desacoplando la lógica de estado del transporte físico (SPI).
+
+En este modelo, el "Protocolo" actúa como un bus de datos que garantiza que la Imagen de Estado sea consistente en ambos lados.
+
+Estructura de la FSM Distribuida
+Para que ambos procesadores actúen como clientes coordinados, necesitas definir tres componentes: el Estado Global (Shared), el Estado Local (Private) y el Evento de Sincronización.
+
+1. El "Contrato" (Shared Header)
+Ambos procesadores deben compartir el mismo archivo .h para que hablen el mismo idioma.
+
+C++
+// sync_protocol.h
+struct SystemSyncFrame {
+    // Parte "Master -> Slave" (Comandos y Estado)
+    SystemBaseState_t globalState;
+    ReadySubState_t globalSubState;
+    uint8_t motorCommand;
+    
+    // Parte "Slave -> Master" (Feedback y Alertas)
+    uint8_t sonarDistance;
+    uint8_t slaveAlerts; // Bitmask: [0: Obstáculo, 1: LowBat, 2: Overcurrent...]
+    
+    uint8_t crc; 
+};
+2. Roles de los "Clientes"
+El Máster: Cliente "Decisor"
+Su FSM local se encarga de la estrategia.
+
+Entradas: Datos de navegación, comandos BLE, y el slaveAlerts que recibe por SPI.
+
+Acción: Si el slaveAlerts indica un obstáculo, la FSM del Máster transiciona a EMERGENCY. En el siguiente ciclo SPI, el nuevo estado se propaga al Slave.
+
+El Slave: Cliente "Ejecutor y Centinela"
+Su FSM local se encarga de la táctica y seguridad inmediata.
+
+Entradas: El globalState que viene del Máster y sus propios sensores (Sonar).
+
+Acción: Si recibe READY/MANUAL, mueve los motores. Pero si su sensor detecta un choque inminente, activa su bit de alerta y puede entrar en un estado de "Pausa de Seguridad" local antes incluso de que el Máster responda.
+
+3. El Protocolo como "Middleware"
+Para que la sincronización no bloquee el procesador (especialmente en el ESP32 con FreeRTOS), el protocolo debería funcionar de forma asíncrona:
+
+Tarea de Comunicación (Baja prioridad): Se encarga de enviar/recibir el SystemSyncFrame por SPI cada 20ms-50ms. Actualiza una "Sombra de Estado" (Shadow State).
+
+Tarea de Lógica (Alta prioridad): Lee la "Sombra de Estado", ejecuta la FSM y escribe los resultados para que la Tarea de Comunicación los envíe en el próximo viaje.
+
+4. Manejo de Conflictos (El "Split-Brain")
+¿Qué pasa si el Máster dice AUTONOMOUS pero el Slave detecta un error de hardware en los motores?
+
+Regla de Oro: En un sistema distribuido, el estado de MENOR energía (Seguridad) siempre gana.
+
+Si el Máster dice READY pero el Slave dice ERROR, el sistema total está en ERROR.
+
+El Máster debe tener la lógica para aceptar el estado del Slave: "Si mi estado es READY pero el reporte del Slave es ERROR, yo también paso a ERROR".
+
+Ventajas de este modelo
+Testeo Independiente: Puedes testear la FSM del Slave enviándole paquetes SPI falsos desde una PC y ver si reacciona bien, sin necesidad del Máster real.
+
+Robustez: Si el cable SPI tiene ruido, el "Cliente" de sincronización descarta el paquete (CRC fail) y la FSM local mantiene el último estado seguro.
