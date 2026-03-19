@@ -1,18 +1,61 @@
-Arquitectura Distribuida
-┌─────────────────────────┐          ┌─────────────────────────┐
-│       MASTER (ESP32)    │          │       SLAVE (ESP32)     │
-│                         │          │                         │
-│  ┌───────────────────┐  │          │  ┌───────────────────┐  │
-│  │ navigationTask    │  │          │  │ motorTask         │  │
-│  │ safetyTask        │  │          │  │ (control motores) │  │
-│  │ BLE Task          │  │          │  └─────────┬─────────┘  │
-│  └─────────┬─────────┘  │          │            │             │
-│            │            │          │            │             │
-│  ┌─────────▼─────────┐  │   SPI    │  ┌─────────▼─────────┐  │
-│  │ SystemStateMaster │◄─┼──────────┼─►│ SystemStateSlave  │  │
-│  │ (estado replicado)│  │(50Hz)    │  │ (copia local)     │  │
-│  └───────────────────┘  │          │  └───────────────────┘  │
-└─────────────────────────┘          └─────────────────────────┘
+Puede ser útil crear una clase que maneje los estados del sistema :
+
+// system_state.h
+typedef enum {
+    SYSTEM_STATE_BOOT = 0,
+    SYSTEM_STATE_CALIBRATE,
+    SYSTEM_STATE_READY,           // Base state
+    SYSTEM_STATE_EMERGENCY,
+    SYSTEM_STATE_ERROR,
+    SYSTEM_STATE_LOW_BATTERY
+} SystemBaseState_t;
+
+// Subestados para READY
+typedef enum {
+    READY_SUBSTATE_IDLE = 0,      // READY pero sin modo activo
+    READY_SUBSTATE_MANUAL,        // Control por BLE
+    READY_SUBSTATE_AUTONOMOUS      // Navegación autónoma
+} ReadySubState_t;
+
+class SystemState {
+private:
+    static SystemBaseState_t currentBaseState;
+    static ReadySubState_t currentReadySubState;
+    // ... resto igual
+    
+public:
+    // Getters para el modo actual
+    static bool isManual() {
+        return (currentBaseState == SYSTEM_STATE_READY && 
+                currentReadySubState == READY_SUBSTATE_MANUAL);
+    }
+    
+    static bool isAutonomous() {
+        return (currentBaseState == SYSTEM_STATE_READY && 
+                currentReadySubState == READY_SUBSTATE_AUTONOMOUS);
+    }
+    
+    static bool isReady() {
+        return (currentBaseState == SYSTEM_STATE_READY);
+    }
+    
+    // Cambiar modo (solo desde READY)
+    static bool setManualMode() {
+        if (currentBaseState != SYSTEM_STATE_READY) return false;
+        return setSubState(READY_SUBSTATE_MANUAL);
+    }
+    
+    static bool setAutonomousMode() {
+        if (currentBaseState != SYSTEM_STATE_READY) return false;
+        return setSubState(READY_SUBSTATE_AUTONOMOUS);
+    }
+    
+    static bool setIdleMode() {
+        if (currentBaseState != SYSTEM_STATE_READY) return false;
+        return setSubState(READY_SUBSTATE_IDLE);
+    }
+};
+
 🔄 Estrategia: Estado Maestro + Réplica Esclava
 1. Definir estructura para comunicación de estados (común a ambos)
 cpp
