@@ -150,6 +150,119 @@ void loop() {
 **Sí, especialmente por los subestados de READY.** Separar la "infraestructura" del sistema (Boot, Calibración, Error) de la "operación" (Manual, Autónomo) es una decisión de arquitectura muy madura.
 
 ¿Te gustaría que te ayude a implementar un sistema de **logs o eventos** para que el sistema te avise automáticamente por consola cada vez que cambie de estado?
+Algo así la estructura? #ifndef SYSTEM_STATE_H
+#define SYSTEM_STATE_H
+
+#include <Arduino.h>
+
+// Estados base
+typedef enum {
+    SYSTEM_STATE_BOOT = 0,
+    SYSTEM_STATE_CALIBRATE,
+    SYSTEM_STATE_READY,
+    SYSTEM_STATE_EMERGENCY,
+    SYSTEM_STATE_ERROR,
+    SYSTEM_STATE_LOW_BATTERY
+} SystemBaseState_t;
+
+// Subestados para READY
+typedef enum {
+    READY_SUBSTATE_IDLE = 0,
+    READY_SUBSTATE_MANUAL,
+    READY_SUBSTATE_AUTONOMOUS
+} ReadySubState_t;
+
+// Callbacks para entrada/salida de estados
+typedef void (*StateCallback)();
+
+class SystemState {
+private:
+    static SystemBaseState_t currentBaseState;
+    static ReadySubState_t currentReadySubState;
+    static SystemBaseState_t previousBaseState;
+    static ReadySubState_t previousReadySubState;
+    
+    static uint32_t stateStartTime;
+    static SemaphoreHandle_t stateMutex;
+    
+    // Callbacks estáticos
+    static StateCallback onEnterEmergency;
+    static StateCallback onExitEmergency;
+    static StateCallback onEnterReady;
+    static StateCallback onExitReady;
+    static StateCallback onEnterCalibrate;
+    static StateCallback onExitCalibrate;
+    
+    // Función central de transición base
+    static bool transitionToBaseState(SystemBaseState_t newState);
+    
+    // Función central de transición de subestado
+    static bool transitionToReadySubState(ReadySubState_t newSubState);
+    
+public:
+    // Inicialización
+    static void begin();
+    
+    // Registro de callbacks
+    static void setOnEnterEmergency(StateCallback cb) { onEnterEmergency = cb; }
+    static void setOnExitEmergency(StateCallback cb) { onExitEmergency = cb; }
+    static void setOnEnterReady(StateCallback cb) { onEnterReady = cb; }
+    static void setOnExitReady(StateCallback cb) { onExitReady = cb; }
+    static void setOnEnterCalibrate(StateCallback cb) { onEnterCalibrate = cb; }
+    static void setOnExitCalibrate(StateCallback cb) { onExitCalibrate = cb; }
+    
+    // Transiciones públicas
+    static bool setBoot() { return transitionToBaseState(SYSTEM_STATE_BOOT); }
+    static bool setCalibrate() { return transitionToBaseState(SYSTEM_STATE_CALIBRATE); }
+    static bool setReady() { return transitionToBaseState(SYSTEM_STATE_READY); }
+    static bool setEmergency() { return transitionToBaseState(SYSTEM_STATE_EMERGENCY); }
+    static bool setError() { return transitionToBaseState(SYSTEM_STATE_ERROR); }
+    static bool setLowBattery() { return transitionToBaseState(SYSTEM_STATE_LOW_BATTERY); }
+    
+    // Transiciones de subestado (solo válidas en READY)
+    static bool setManualMode() { 
+        return transitionToReadySubState(READY_SUBSTATE_MANUAL); 
+    }
+    static bool setAutonomousMode() { 
+        return transitionToReadySubState(READY_SUBSTATE_AUTONOMOUS); 
+    }
+    static bool setIdleMode() { 
+        return transitionToReadySubState(READY_SUBSTATE_IDLE); 
+    }
+    
+    // Getters
+    static SystemBaseState_t getBaseState();
+    static ReadySubState_t getReadySubState();
+    
+    // Consultas de estado
+    static bool isReady() { return getBaseState() == SYSTEM_STATE_READY; }
+    static bool isManual() { 
+        return isReady() && getReadySubState() == READY_SUBSTATE_MANUAL; 
+    }
+    static bool isAutonomous() { 
+        return isReady() && getReadySubState() == READY_SUBSTATE_AUTONOMOUS; 
+    }
+    static bool isEmergency() { return getBaseState() == SYSTEM_STATE_EMERGENCY; }
+    
+    static uint32_t getTimeInCurrentState();
+    static const char* baseStateToString();
+    static const char* readySubStateToString();
+    
+    // Helper para depuración
+    static void printStateTransition();
+};
+
+#endif
+
+
+
+
+
+
+
+
+
+
 🔄 Estrategia: Estado Maestro + Réplica Esclava
 1. Definir estructura para comunicación de estados (común a ambos)
 cpp
