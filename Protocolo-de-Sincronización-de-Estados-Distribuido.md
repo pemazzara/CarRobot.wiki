@@ -1601,6 +1601,25 @@ void onSyncLost() {
     Serial.println("⚠️ Sincronización perdida - Modo seguro");
    
 
+5.- Tarea de sincronización 
+
+void syncProtocolTask(void *pvParameters) {
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+    
+    while(1) {
+        vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(20)); // 50Hz
+        
+        // Enviar heartbeat cada 100ms
+        static uint32_t lastHeartbeat = 0;
+        if (millis() - lastHeartbeat > 100) {
+            lastHeartbeat = millis();
+            SyncProtocolMaster::sendHeartbeat();
+        }
+        
+        // Verificar timeouts
+        SyncProtocolMaster::checkTimeouts();
+    }
+}O
 
 
 
