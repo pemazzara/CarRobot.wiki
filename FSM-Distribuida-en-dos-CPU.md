@@ -1,4 +1,26 @@
 
+El coche debería arrancar en un estado IDLE del que saldría por un comando BLE, el cual podría ser: 1) Calibración 2) Inicio. De Calibración se pasaría automáticamente a Inicio.
+          ┌─────────────┐
+          │             │
+┌────────►│    IDLE     │◄──────────┐
+│         │             │           │
+│         └─────────────┘           │
+│               │                    │
+│               │ Comando BLE        │
+│               ▼                    │
+│         ┌─────────────┐           │
+│         │             │           │
+│         │ CALIBRACIÓN │           │
+│         │             │           │
+│         └─────────────┘           │
+│               │                    │
+│               │ Auto al terminar   │
+│               ▼                    │
+│         ┌─────────────┐           │
+│         │             │           │
+└─────────┤    INICIO   │───────────┘
+          │  (OPERACIÓN) │
+          └─────────────┘
 Se trataría de desarrollar una FSM en un sistema distribuido en dos procesadores.
 
 Desarrollar una **FSM Distribuida** es subir de nivel en la ingeniería de sistemas. El reto no es solo programar los estados, sino garantizar que ambos procesadores "vean" la misma realidad al mismo tiempo. En un entorno de SPI, donde el Master dicta el ritmo pero el Slave tiene los sensores críticos (Sonar), el diseño debe ser **determinista**.
