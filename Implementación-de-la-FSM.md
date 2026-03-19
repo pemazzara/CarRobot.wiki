@@ -1,4 +1,3 @@
-// slave_main.cpp
 #include "sync_protocol.h"
 #include "motorController.h"
 #include "sonar.h"
