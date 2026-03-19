@@ -56,7 +56,17 @@ public:
     }
 };
 
-
+                    ┌─────────────────────────────────────┐
+                    │                                     │
+BOOT ──→ CALIBRATE ──→ READY (IDLE) ──┬──→ MANUAL (BLE)  │
+         (auto)         │   ↑          │                   │
+                        │   │          └──→ AUTONOMOUS (auto)
+                        │   │               ↑      │
+                        │   └───────────────┘      │
+                        │         (tiempo o stop)  │
+                        │                           │
+                        └──→ EMERGENCY ←────────────┘
+                             (obstáculo/batería)
 Definitivamente es una excelente idea. Implementar una **Máquina de Estados (FSM - Finite State Machine)** centralizada es un estándar en sistemas embebidos y robótica por una razón simple: evita que el comportamiento del sistema se vuelva impredecible al crecer el código.
 
 Tu enfoque actual es sólido porque introduce una **jerarquía básica**, lo cual es un paso hacia una *Hierarchical State Machine* (HSM).
