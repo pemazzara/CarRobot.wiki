@@ -674,6 +674,373 @@ void motorTask(void *pvParameters) {
 
 Si, el problema principal es que el sistema es distribuido, motorTask se encuentra en el SPI Slave, mientras que navigationTask y safetyTask en el Master
 
+Excelente observación. Tienes un sistema distribuido con dos procesadores, lo que añade complejidad pero también robustez. Necesitamos una estrategia para mantener los estados sincronizados entre ambos.
+
+🏗️ Arquitectura Distribuida
+
+```
+┌─────────────────────────┐          ┌─────────────────────────┐
+│       MASTER (ESP32)    │          │       SLAVE (ESP32)     │
+│                         │          │                         │
+│  ┌───────────────────┐  │          │  ┌───────────────────┐  │
+│  │ navigationTask    │  │          │  │ motorTask         │  │
+│  │ safetyTask        │  │          │  │ (control motores) │  │
+│  │ BLE Task          │  │          │  └─────────┬─────────┘  │
+│  └─────────┬─────────┘  │          │            │             │
+│            │            │          │            │             │
+│  ┌─────────▼─────────┐  │   SPI    │  ┌─────────▼─────────┐  │
+│  │ SystemStateMaster │◄─┼──────────┼─►│ SystemStateSlave  │  │
+│  │ (estado replicado)│  │(50Hz)    │  │ (copia local)     │  │
+│  └───────────────────┘  │          │  └───────────────────┘  │
+└─────────────────────────┘          └─────────────────────────┘
+```
+
+🔄 Estrategia: Estado Maestro + Réplica Esclava
+
+1. Definir estructura para comunicación de estados (común a ambos)
+
+```cpp
+// shared_defs.h (incluido en Master y Slave)
+#pragma pack(1)  // Para comunicación SPI
+
+typedef struct {
+    uint8_t magic;           // 0xA5 para verificar sincronización
+    uint8_t baseState;       // SystemBaseState_t
+    uint8_t readySubState;   // ReadySubState_t
+    uint32_t timestamp;      // Tiempo del Master
+    uint8_t flags;           // Bits: emergency, calibrating, etc.
+    uint8_t reserved[7];     // Para futuros usos (total 14 bytes como comando)
+} SystemStatePacket_t;
+
+// Comando especial para sincronización de estados
+#define SPI_CMD_SYNC_STATE 0xFD
+```
+
+2. Master: Sistema de estados con replicación
+
+```cpp
+// system_state_master.h
+class SystemStateMaster {
+private:
+    static SystemBaseState_t currentBaseState;
+    static ReadySubState_t currentReadySubState;
+    static SystemBaseState_t requestedBaseState;  // Para cambios pendientes
+    static ReadySubState_t requestedReadySubState;
+    
+    static uint32_t lastStateChange;
+    static uint32_t lastSyncTime;
+    static bool slaveAcknowledged;
+    
+    // Callbacks (igual que antes)
+    
+public:
+    static void begin();
+    
+    // Solicitar cambio de estado (no inmediato - espera confirmación)
+    static bool requestStateChange(SystemBaseState_t newBase, 
+                                   ReadySubState_t newReady = READY_SUBSTATE_IDLE);
+    
+    // Procesar ACK del Slave (llamado desde SPI al recibir respuesta)
+    static void processSlaveAck(bool success);
+    
+    // Obtener paquete para enviar por SPI
+    static void getSyncPacket(SystemStatePacket_t &packet);
+    
+    // Consultas de estado (igual que antes)
+    static bool isReady() { return currentBaseState == SYSTEM_STATE_READY; }
+    static bool isManual() { /* ... */ }
+    static bool isAutonomous() { /* ... */ }
+    
+    // Callbacks de transición (igual que antes)
+};
+```
+
+```cpp
+// system_state_master.cpp
+void SystemStateMaster::begin() {
+    currentBaseState = SYSTEM_STATE_BOOT;
+    currentReadySubState = READY_SUBSTATE_IDLE;
+    requestedBaseState = SYSTEM_STATE_BOOT;
+    lastStateChange = millis();
+    slaveAcknowledged = true;  // Inicialmente sincronizado
+}
+
+bool SystemStateMaster::requestStateChange(SystemBaseState_t newBase, 
+                                          ReadySubState_t newReady) {
+    // Validar transición
+    if (!isValidTransition(currentBaseState, newBase)) return false;
+    
+    // Guardar estado solicitado
+    requestedBaseState = newBase;
+    requestedReadySubState = newReady;
+    slaveAcknowledged = false;
+    
+    Serial.printf("📤 Solicitando cambio estado a Master: %d/%d\n", 
+                  newBase, newReady);
+    return true;
+}
+
+void SystemStateMaster::processSlaveAck(bool success) {
+    if (success) {
+        // Slave confirmó - aplicar cambio
+        transitionToState(requestedBaseState, requestedReadySubState);
+        slaveAcknowledged = true;
+        Serial.println("✅ Slave confirmó cambio de estado");
+    } else {
+        // Slave rechazó - mantener estado actual
+        requestedBaseState = currentBaseState;
+        requestedReadySubState = currentReadySubState;
+        slaveAcknowledged = true;
+        Serial.println("⚠️ Slave rechazó cambio de estado");
+    }
+}
+
+void SystemStateMaster::getSyncPacket(SystemStatePacket_t &packet) {
+    packet.magic = 0xA5;
+    packet.baseState = requestedBaseState;  // Enviar el solicitado
+    packet.readySubState = requestedReadySubState;
+    packet.timestamp = millis();
+    packet.flags = 0;
+    
+    if (!slaveAcknowledged) packet.flags |= 0x01;  // Bit 0: cambio pendiente
+}
+```
+
+3. Slave: Receptor de estados
+
+```cpp
+// system_state_slave.h
+class SystemStateSlave {
+private:
+    static SystemBaseState_t currentBaseState;
+    static ReadySubState_t currentReadySubState;
+    static uint32_t lastMasterTimestamp;
+    static uint32_t lastValidPacketTime;
+    static SemaphoreHandle_t stateMutex;
+    
+    // Callbacks (igual que antes)
+    
+public:
+    static void begin();
+    
+    // Procesar paquete recibido del Master (llamado desde SPI)
+    static bool processSyncPacket(const SystemStatePacket_t &packet);
+    
+    // Consultas de estado (igual)
+    static bool isReady() { return currentBaseState == SYSTEM_STATE_READY; }
+    static bool isManual() { /* ... */ }
+    static bool isAutonomous() { /* ... */ }
+    
+    // Para motorTask
+    static bool canMoveMotors() {
+        return (currentBaseState == SYSTEM_STATE_READY &&
+                (currentReadySubState == READY_SUBSTATE_MANUAL ||
+                 currentReadySubState == READY_SUBSTATE_AUTONOMOUS));
+    }
+};
+```
+
+```cpp
+// system_state_slave.cpp
+bool SystemStateSlave::processSyncPacket(const SystemStatePacket_t &packet) {
+    if (packet.magic != 0xA5) return false;
+    
+    bool stateChanged = false;
+    
+    if (xSemaphoreTake(stateMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        // Verificar si es un estado nuevo
+        if (packet.baseState != currentBaseState ||
+            packet.readySubState != currentReadySubState) {
+            
+            SystemBaseState_t oldBase = currentBaseState;
+            ReadySubState_t oldReady = currentReadySubState;
+            
+            // Aplicar nuevo estado
+            currentBaseState = (SystemBaseState_t)packet.baseState;
+            currentReadySubState = (ReadySubState_t)packet.readySubState;
+            
+            Serial.printf("🔄 Slave: Estado %d/%d → %d/%d\n",
+                         oldBase, oldReady,
+                         currentBaseState, currentReadySubState);
+            
+            stateChanged = true;
+        }
+        
+        lastMasterTimestamp = packet.timestamp;
+        lastValidPacketTime = millis();
+        
+        xSemaphoreGive(stateMutex);
+    }
+    
+    return stateChanged;
+}
+```
+
+4. Integración con SPI Master
+
+```cpp
+// En spiMasterTask (Master)
+void spiMasterTask(void *pvParameters) {
+    SystemStatePacket_t statePacket;
+    
+    while(1) {
+        vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(50)); // 20Hz
+        
+        // 1. Obtener paquete de estado actual
+        SystemStateMaster::getSyncPacket(statePacket);
+        
+        // 2. Enviar por SPI (como comando especial)
+        ControlCommand_t syncCmd;
+        syncCmd.type = SPI_CMD_SYNC_STATE;
+        memcpy(&syncCmd.payload, &statePacket, sizeof(SystemStatePacket_t));
+        
+        if (xSemaphoreTake(spi_mutex, pdMS_TO_TICKS(10))) {
+            spiMaster.sendCommand(&syncCmd);
+            
+            // 3. Esperar respuesta (ACK del Slave)
+            if (spiMaster.getResponse().status == 0x01) {
+                SystemStateMaster::processSlaveAck(true);
+            } else {
+                SystemStateMaster::processSlaveAck(false);
+            }
+            
+            xSemaphoreGive(spi_mutex);
+        }
+    }
+}
+```
+
+5. Integración con SPI Slave
+
+```cpp
+// En SPISlave::processReceivedCommand() (Slave)
+void SPISlave::processReceivedCommand(const ControlCommand_t& cmd) {
+    if (cmd.type == SPI_CMD_SYNC_STATE) {
+        // Es un paquete de sincronización de estados
+        SystemStatePacket_t statePacket;
+        memcpy(&statePacket, &cmd.payload, sizeof(SystemStatePacket_t));
+        
+        bool ack = SystemStateSlave::processSyncPacket(statePacket);
+        
+        // Preparar respuesta con ACK
+        txFrame.payload.status = ack ? 0x01 : 0x00;
+        return;
+    }
+    
+    // Resto de comandos normales...
+}
+```
+
+6. MotorTask en Slave usando el estado replicado
+
+```cpp
+void motorTask(void *pvParameters) {
+    while(1) {
+        vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(20));
+        
+        // Usar el estado replicado del Slave
+        if (!SystemStateSlave::canMoveMotors()) {
+            motorController.setPWM(0, 90, true);
+            continue;
+        }
+        
+        // Estamos en READY y con modo activo
+        if (SystemStateSlave::isManual()) {
+            // Modo manual - comandos BLE (via SPI)
+            if (SPISlave::isCommandReady()) {
+                ControlCommand_t cmd = SPISlave::getLastCommand();
+                if (cmd.type != SPI_CMD_SYNC_STATE) {  // Ignorar sync
+                    controller.setTargetFromMaster(cmd);
+                }
+            }
+        }
+        else if (SystemStateSlave::isAutonomous()) {
+            // Modo autónomo - comandos de navigationTask
+            ControlCommand_t cmd;
+            if (xQueueReceive(xControlQueue, &cmd, 0) == pdTRUE) {
+                if (cmd.type != SPI_CMD_SYNC_STATE) {
+                    controller.setTargetFromMaster(cmd);
+                }
+            }
+        }
+        
+        controller.updateControl();
+        motorController.updateRamping();
+    }
+}
+```
+
+7. SafetyTask en Master con timeout de sincronización
+
+```cpp
+void safetyTask(void *pvParameters) {
+    uint32_t lastStatePacket = 0;
+    
+    while(1) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        
+        // Verificar que el Slave responde a los paquetes de estado
+        static uint32_t lastSlaveResponse = millis();
+        
+        if (SPIMaster::getLastResponseTime() > lastSlaveResponse) {
+            lastSlaveResponse = SPIMaster::getLastResponseTime();
+        }
+        
+        // Si no hay respuesta del Slave en 1 segundo, entrar en emergencia
+        if (millis() - lastSlaveResponse > 1000) {
+            SystemStateMaster::requestStateChange(SYSTEM_STATE_EMERGENCY);
+            Serial.println("⚠️ Slave no responde - EMERGENCIA");
+        }
+        
+        // Monitorear batería (como antes)
+        // ...
+    }
+}
+```
+
+8. Transiciones desde la App (BLE)
+
+```cpp
+// En bleTask (Master)
+if (cmd.type == CMD_SET_MODE) {
+    if (cmd.targetMode == MODE_AUTO) {
+        // Solicitar cambio a AUTONOMOUS
+        SystemStateMaster::requestStateChange(
+            SYSTEM_STATE_READY, 
+            READY_SUBSTATE_AUTONOMOUS
+        );
+    }
+    else if (cmd.targetMode == MODE_MANUAL) {
+        // Solicitar cambio a MANUAL
+        SystemStateMaster::requestStateChange(
+            SYSTEM_STATE_READY, 
+            READY_SUBSTATE_MANUAL
+        );
+    }
+}
+```
+
+✅ Ventajas de este diseño distribuido
+
+1. Estados sincronizados: Master decide, Slave replica
+2. Tolerancia a fallos: Timeout si Slave no responde
+3. Transiciones seguras: Cambios confirmados por SPI
+4. Bajo overhead: Solo 14 bytes cada 50ms
+5. Independencia: Cada procesador puede operar con su copia local
+6. Depuración fácil: Logs en ambos lados
+
+📊 Flujo de cambio de estado
+
+```
+App (BLE) ──► Master ──► SPI ──► Slave ──► ACK ──► Master
+   │           │          │        │         │        │
+   │    requestState     packet  process   response  confirm
+   └──────┘                │        │         │        │
+                        sync cmd  cambia   enviar    aplica
+                                  estado    ACK      cambio
+```
+
+¿Te gustaría que profundice en algún aspecto específico, como la gestión de errores o la recuperación ante fallos de comunicación?
 
 
 
@@ -683,8 +1050,6 @@ Si, el problema principal es que el sistema es distribuido, motorTask se encuent
 
 
 
-
-🔄 ───┘
 Este es un enfoque de Arquitectura de Software muy profesional. Al tratar las FSM locales como "clientes" de un protocolo de sincronización, estás desacoplando la lógica de estado del transporte físico (SPI).
 
 En este modelo, el "Protocolo" actúa como un bus de datos que garantiza que la Imagen de Estado sea consistente en ambos lados.
