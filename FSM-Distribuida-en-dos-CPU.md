@@ -109,6 +109,8 @@ Si el **Máster** quiere ir en `AUTONOMOUS` pero el **Slave** ve un obstáculo p
 **¿Te gustaría que diseñemos la estructura de la función de comprobación de errores (CRC) para asegurar que los cambios de estado sean 100% fiables?**
 
 
+## Planteamiento del problema 
+
 No deberíamos tener el mismo protocolo en ambos. Al tratar las FSM locales como "clientes" de un protocolo de sincronización, estás desacoplando la lógica de estado del transporte físico (SPI).
 
 En este modelo, el "Protocolo" actúa como un bus de datos que garantiza que la Imagen de Estado sea consistente en ambos lados.
@@ -144,9 +146,9 @@ Acción: Si el slaveAlerts indica un obstáculo, la FSM del Máster transiciona 
 El Slave: Cliente "Ejecutor y Centinela"
 Su FSM local se encarga de la táctica y seguridad inmediata.
 
-Entradas: El globalState que viene del Máster y sus propios sensores (Sonar).
+Entradas: El globalState que viene del Máster y sus propios sensores TOF y del Sonar por SPI.
 
-Acción: Si recibe READY/MANUAL, mueve los motores. Pero si su sensor detecta un choque inminente, activa su bit de alerta y puede entrar en un estado de "Pausa de Seguridad" local antes incluso de que el Máster responda.
+Acción: Si recibe READY, mueve los motores. Pero si su sensor detecta un choque inminente, activa su bit de alerta y puede entrar en un estado de "Pausa de Seguridad" local antes incluso de que el Máster responda.
 
 3. El Protocolo como "Middleware"
 Para que la sincronización no bloquee el procesador (especialmente en el ESP32 con FreeRTOS), el protocolo debería funcionar de forma asíncrona:
