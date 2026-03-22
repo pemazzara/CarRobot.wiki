@@ -1,3 +1,209 @@
+MasterState como tarea FreeRTOS vs loop() principal
+
+Dado que tu sistema ya utiliza FreeRTOS para otras tareas (SPI, sensores, etc.), es altamente recomendable implementar la máquina de estados del Master como una tarea FreeRTOS independiente. Esto mantiene la arquitectura coherente y evita bloquear el loop principal.
+
+🔄 Comparación
+
+Aspecto Loop principal Tarea FreeRTOS
+Bloqueo Puede bloquear otras funciones en loop() Independiente, no afecta a loop()
+Prioridad Fija (la de loop()) Configurable
+Sincronización Con delay() impreciso Con vTaskDelayUntil() preciso
+Escalabilidad Limitada Alta
+Mantenimiento Mezcla con otras tareas Separado y modular
+
+✅ Implementación recomendada
+
+```cpp
+// master_fsm_task.cpp
+void masterFSMTask(void *pvParameters) {
+    MasterState_t masterState = MASTER_STATE_IDLE;
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+    const TickType_t xFrequency = pdMS_TO_TICKS(20); // 50Hz
+
+    while (1) {
+        // Esperar el siguiente ciclo
+        vTaskDelayUntil(&xLastWakeTime, xFrequency);
+
+        // Obtener el último estado del Slave (lectura rápida con mutex)
+        uint8_t slaveState;
+        uint16_t distance;
+        if (xSemaphoreTake(slaveDataMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+            slaveState = lastSlaveState;
+            distance = lastSonarDistance;
+            xSemaphoreGive(slaveDataMutex);
+        } else {
+            slaveState = 0xFF; // error
+        }
+
+        // === MÁQUINA DE ESTADOS DEL MASTER ===
+        switch (masterState) {
+            case MASTER_STATE_IDLE:
+                // Esperar comandos del usuario (via BLE o botones)
+                if (userRequestedCalibration()) {
+                    if (startCalibration()) {
+                        masterState = MASTER_STATE_CALIBRATING;
+                        Serial.println("📱 Master: Calibración iniciada");
+                        notifyBLEState(MASTER_STATE_CALIBRATING);
+                    }
+                } else if (userRequestedStart() && calibrationValid) {
+                    masterState = MASTER_STATE_READY;
+                    Serial.println("📱 Master: Estado READY");
+                    notifyBLEState(MASTER_STATE_READY);
+                }
+                break;
+
+            case MASTER_STATE_CALIBRATING:
+                // Esperar que el Slave termine la calibración
+                if (slaveState == SLAVE_READY) {
+                    masterState = MASTER_STATE_READY;
+                    Serial.println("✅ Master: Calibración completada");
+                    notifyBLEState(MASTER_STATE_READY);
+                    
+                    // Obtener parámetros de calibración (ya están en globalSensorData)
+                    float K = calibrationK;
+                    float tau = calibrationTau;
+                    Serial.printf("   K=%.3f, τ=%.2fs\n", K, tau);
+                    notifyBLECalibrationResult(K, tau);
+                } else if (slaveState == 0xFF) {
+                    // Error de comunicación
+                    Serial.println("⚠️ Master: Error de comunicación durante calibración");
+                    masterState = MASTER_STATE_IDLE;
+                    notifyBLEError("Error de comunicación SPI");
+                }
+                break;
+
+            case MASTER_STATE_READY:
+                // Esperar que el usuario elija modo
+                if (userSelectedManual()) {
+                    masterState = MASTER_STATE_MANUAL;
+                    // Enviar comando al Slave para activar movimiento
+                    sendActiveCommand();
+                    Serial.println("🎮 Master: Modo MANUAL");
+                    notifyBLEState(MASTER_STATE_MANUAL);
+                } else if (userSelectedAutonomous()) {
+                    masterState = MASTER_STATE_AUTONOMOUS;
+                    sendActiveCommand();
+                    Serial.println("🤖 Master: Modo AUTÓNOMO");
+                    notifyBLEState(MASTER_STATE_AUTONOMOUS);
+                } else if (userRequestedStop()) {
+                    masterState = MASTER_STATE_IDLE;
+                    sendIdleCommand();
+                    Serial.println("⏹️ Master: Volviendo a IDLE");
+                    notifyBLEState(MASTER_STATE_IDLE);
+                }
+                break;
+
+            case MASTER_STATE_MANUAL:
+                // Modo manual: enviar comandos del joystick
+                if (userRequestedStop()) {
+                    masterState = MASTER_STATE_READY;
+                    sendIdleCommand();
+                    Serial.println("⏹️ Master: Volviendo a READY");
+                    notifyBLEState(MASTER_STATE_READY);
+                } else {
+                    // Obtener valores del joystick (desde BLE o UI)
+                    int16_t speed, angle;
+                    if (getJoystickValues(speed, angle)) {
+                        sendDriveCommand(speed, angle);
+                    }
+                }
+                
+                // Verificar emergencia del Slave
+                if (slaveState == SLAVE_EMERGENCY) {
+                    masterState = MASTER_STATE_EMERGENCY;
+                    Serial.println("🚨 Master: Emergencia detectada en Slave");
+                    notifyBLEState(MASTER_STATE_EMERGENCY);
+                }
+                break;
+
+            case MASTER_STATE_AUTONOMOUS:
+                // Modo autónomo: navegación basada en sensores
+                if (userRequestedStop()) {
+                    masterState = MASTER_STATE_READY;
+                    sendIdleCommand();
+                    Serial.println("⏹️ Master: Volviendo a READY");
+                    notifyBLEState(MASTER_STATE_READY);
+                } else {
+                    // Calcular comando de navegación
+                    int16_t speed, angle;
+                    if (calculateNavigation(distance, slaveState, speed, angle)) {
+                        sendDriveCommand(speed, angle);
+                    }
+                }
+                
+                // Verificar emergencia
+                if (slaveState == SLAVE_EMERGENCY) {
+                    masterState = MASTER_STATE_EMERGENCY;
+                    Serial.println("🚨 Master: Emergencia en modo autónomo");
+                    notifyBLEState(MASTER_STATE_EMERGENCY);
+                }
+                break;
+
+            case MASTER_STATE_EMERGENCY:
+                // Estado de emergencia: esperar reset del usuario
+                if (userRequestedReset()) {
+                    masterState = MASTER_STATE_IDLE;
+                    sendIdleCommand();
+                    Serial.println("🔄 Master: Reset de emergencia");
+                    notifyBLEState(MASTER_STATE_IDLE);
+                }
+                break;
+        }
+    }
+}
+```
+
+🚀 Inicialización en main() o setup()
+
+```cpp
+void setup() {
+    // ... inicializaciones existentes ...
+    
+    // Crear tarea para la máquina de estados del Master
+    xTaskCreatePinnedToCore(
+        masterFSMTask,          // Función de la tarea
+        "MasterFSM",            // Nombre
+        4096,                   // Stack size (bytes)
+        NULL,                   // Parámetros
+        2,                      // Prioridad (mayor que tareas de comunicación)
+        NULL,                   // Handle de la tarea
+        1                       // Core (1 = segundo core en ESP32)
+    );
+    
+    // El loop() principal puede quedar vacío o manejar tareas muy simples
+}
+```
+
+📊 Prioridades sugeridas
+
+Tarea Prioridad Core Descripción
+masterFSMTask 3 1 Lógica principal del Master
+spiSyncTask 2 1 Comunicación SPI
+bleTask 2 0 BLE (si está en Master)
+sensorReadTask 1 1 Lectura de sensores (si aplica)
+
+✅ Ventajas de este enfoque
+
+1. No bloquea loop(): loop() puede quedar libre para tareas muy simples o vacío.
+2. Periodicidad precisa: vTaskDelayUntil garantiza 50Hz exactos.
+3. Aislamiento: Los errores en la FSM no afectan otras tareas.
+4. Depuración: Puedes monitorear la tarea con uxTaskGetStackHighWaterMark().
+5. Extensibilidad: Es fácil añadir más estados o comportamientos.
+
+📝 Nota sobre loop()
+
+Si no necesitas loop() para nada más, puedes dejarlo vacío o incluso eliminarlo (en FreeRTOS no es obligatorio). La tarea masterFSMTask se encarga de todo.
+
+```cpp
+void loop() {
+    // Vacío o con tareas secundarias de muy baja prioridad
+    vTaskDelay(pdMS_TO_TICKS(1000));
+}
+```
+
+¿Te gustaría que ajuste algún detalle de la máquina de estados o de la comunicación con las otras tareas?
+
+
 Construcción de SlaveFSM como una clase
 
 Sí, es conveniente implementar SlaveFSM como una clase C++ en el Slave (ESP32 Slave). Esto encapsula la lógica de estado, las transiciones y los datos asociados, facilitando el mantenimiento y la extensión.
