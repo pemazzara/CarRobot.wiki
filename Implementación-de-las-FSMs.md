@@ -1,3 +1,8 @@
+Vamos a desarrollar dos FSMs para un sistema formado por dos procesadores que se comunican entre si por un bus SPI:
+### 1) El Master
+Arranca en un estado MASTER_IDLE, del cual va a salir cuando reciba un comando específico desde el usuario que se comunica con el mismo mediante mensajes por BLE. Los comandos pueden ser: START, STOP o CALIBRACIÓN. Cuando se encuentra en el estado MASTER_IDLE y recibe el comando CALIBRACIÓN pasa al estado MASTER_CALIBRATION, en el cual realiza la calibración y al terminar pasa al estado MASTER_READY. Si en cambio recibiera un comando STAR, pasa directamente al estado MASTER_READY. Cuando se encuentra en este último estado, puede recibir comandos: MANUAL que lo hacer pasar al estado MASTER_MANUAL, o AUTO que lo hará pasar al estado MASTER_AUTO.
+
+
 MasterState como tarea FreeRTOS vs loop() principal
 
 Dado que tu sistema ya utiliza FreeRTOS para otras tareas (SPI, sensores, etc.), es altamente recomendable implementar la máquina de estados del Master como una tarea FreeRTOS independiente. Esto mantiene la arquitectura coherente y evita bloquear el loop principal.
