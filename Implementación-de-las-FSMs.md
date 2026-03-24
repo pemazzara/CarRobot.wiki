@@ -1,6 +1,144 @@
 Vamos a desarrollar dos FSMs para un sistema formado por dos procesadores que se comunican entre si por un bus SPI:
 ### 1) El Master
-Arranca en un estado MASTER_IDLE, del cual va a salir cuando reciba un comando específico desde el usuario que se comunica con el mismo mediante mensajes por BLE. Los comandos pueden ser: START, STOP o CALIBRACIÓN. Cuando se encuentra en el estado MASTER_IDLE y recibe el comando CALIBRACIÓN pasa al estado MASTER_CALIBRATION, en el cual realiza la calibración y al terminar pasa al estado MASTER_READY. Si en cambio recibiera un comando STAR, pasa directamente al estado MASTER_READY. Cuando se encuentra en este último estado, puede recibir comandos: MANUAL que lo hacer pasar al estado MASTER_MANUAL, o AUTO que lo hará pasar al estado MASTER_AUTO.
+Arranca en un estado MASTER_STATE_IDLE, del cual va a salir cuando reciba un comando específico desde el usuario que se comunica con el mismo mediante mensajes por BLE. Los comandos pueden ser: START, STOP o CALIBRACIÓN. Cuando se encuentra en el estado MASTER_STATE_IDLE y recibe el comando CALIBRACIÓN pasa al estado MASTER_STATE_CALIBRATION, en el cual realiza la calibración y al terminar pasa al estado MASTER_STATE_READY. Si en cambio recibiera un comando STAR, pasa directamente al estado MASTER_STATE_READY. Cuando se encuentra en este último estado, puede recibir comandos: MANUAL que lo hacer pasar al estado MASTER_STATE_MANUAL, o AUTO que lo hará pasar al estado MASTER_STATE_AUTO.
+
+// master_fsm_task.cpp
+void masterFSMTask(void *pvParameters) {
+    MasterState_t masterState = MASTER_STATE_IDLE;
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+    const TickType_t xFrequency = pdMS_TO_TICKS(20); // 50Hz
+
+    while (1) {
+        // Esperar el siguiente ciclo
+        vTaskDelayUntil(&xLastWakeTime, xFrequency);
+
+        // Obtener el último estado del Slave (lectura rápida con mutex)
+        uint8_t slaveState;
+        uint16_t distance;
+        if (xSemaphoreTake(slaveDataMutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+            slaveState = lastSlaveState;
+            distance = lastSonarDistance;
+            xSemaphoreGive(slaveDataMutex);
+        } else {
+            slaveState = 0xFF; // error
+        }
+
+        // === MÁQUINA DE ESTADOS DEL MASTER ===
+        switch (masterState) {
+            case MASTER_STATE_IDLE:
+                // Esperar comandos del usuario (via BLE o botones)
+                if (userRequestedCalibration()) {
+                    if (startCalibration()) {
+                        masterState = MASTER_STATE_CALIBRATING;
+                        Serial.println("📱 Master: Calibración iniciada");
+                        notifyBLEState(MASTER_STATE_CALIBRATING);
+                    }
+                } else if (userRequestedStart() && calibrationValid) {
+                    masterState = MASTER_STATE_READY;
+                    Serial.println("📱 Master: Estado READY");
+                    notifyBLEState(MASTER_STATE_READY);
+                }
+                break;
+
+            case MASTER_STATE_CALIBRATING:
+                // Esperar que el Slave termine la calibración
+                if (slaveState == SLAVE_READY) {
+                    masterState = MASTER_STATE_READY;
+                    Serial.println("✅ Master: Calibración completada");
+                    notifyBLEState(MASTER_STATE_READY);
+                    
+                    // Obtener parámetros de calibración (ya están en globalSensorData)
+                    float K = calibrationK;
+                    float tau = calibrationTau;
+                    Serial.printf("   K=%.3f, τ=%.2fs\n", K, tau);
+                    notifyBLECalibrationResult(K, tau);
+                } else if (slaveState == 0xFF) {
+                    // Error de comunicación
+                    Serial.println("⚠️ Master: Error de comunicación durante calibración");
+                    masterState = MASTER_STATE_IDLE;
+                    notifyBLEError("Error de comunicación SPI");
+                }
+                break;
+
+            case MASTER_STATE_READY:
+                // Esperar que el usuario elija modo
+                if (userSelectedManual()) {
+                    masterState = MASTER_STATE_MANUAL;
+                    // Enviar comando al Slave para activar movimiento
+                    sendActiveCommand();
+                    Serial.println("🎮 Master: Modo MANUAL");
+                    notifyBLEState(MASTER_STATE_MANUAL);
+                } else if (userSelectedAutonomous()) {
+                    masterState = MASTER_STATE_AUTONOMOUS;
+                    sendActiveCommand();
+                    Serial.println("🤖 Master: Modo AUTÓNOMO");
+                    notifyBLEState(MASTER_STATE_AUTONOMOUS);
+                } else if (userRequestedStop()) {
+                    masterState = MASTER_STATE_IDLE;
+                    sendIdleCommand();
+                    Serial.println("⏹️ Master: Volviendo a IDLE");
+                    notifyBLEState(MASTER_STATE_IDLE);
+                }
+                break;
+
+            case MASTER_STATE_MANUAL:
+                // Modo manual: enviar comandos del joystick
+                if (userRequestedStop()) {
+                    masterState = MASTER_STATE_READY;
+                    sendIdleCommand();
+                    Serial.println("⏹️ Master: Volviendo a READY");
+                    notifyBLEState(MASTER_STATE_READY);
+                } else {
+                    // Obtener valores del joystick (desde BLE o UI)
+                    int16_t speed, angle;
+                    if (getJoystickValues(speed, angle)) {
+                        sendDriveCommand(speed, angle);
+                    }
+                }
+                
+                // Verificar emergencia del Slave
+                if (slaveState == SLAVE_EMERGENCY) {
+                    masterState = MASTER_STATE_EMERGENCY;
+                    Serial.println("🚨 Master: Emergencia detectada en Slave");
+                    notifyBLEState(MASTER_STATE_EMERGENCY);
+                }
+                break;
+
+            case MASTER_STATE_AUTONOMOUS:
+                // Modo autónomo: navegación basada en sensores
+                if (userRequestedStop()) {
+                    masterState = MASTER_STATE_READY;
+                    sendIdleCommand();
+                    Serial.println("⏹️ Master: Volviendo a READY");
+                    notifyBLEState(MASTER_STATE_READY);
+                } else {
+                    // Calcular comando de navegación
+                    int16_t speed, angle;
+                    if (calculateNavigation(distance, slaveState, speed, angle)) {
+                        sendDriveCommand(speed, angle);
+                    }
+                }
+                
+                // Verificar emergencia
+                if (slaveState == SLAVE_EMERGENCY) {
+                    masterState = MASTER_STATE_EMERGENCY;
+                    Serial.println("🚨 Master: Emergencia en modo autónomo");
+                    notifyBLEState(MASTER_STATE_EMERGENCY);
+                }
+                break;
+
+            case MASTER_STATE_EMERGENCY:
+                // Estado de emergencia: esperar reset del usuario
+                if (userRequestedReset()) {
+                    masterState = MASTER_STATE_IDLE;
+                    sendIdleCommand();
+                    Serial.println("🔄 Master: Reset de emergencia");
+                    notifyBLEState(MASTER_STATE_IDLE);
+                }
+                break;
+        }
+    }
+}
 
 
 MasterState como tarea FreeRTOS vs loop() principal
