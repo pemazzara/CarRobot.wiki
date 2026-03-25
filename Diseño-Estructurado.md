@@ -1,6 +1,6 @@
-✅ ¡Exactamente! Esa es la separación de responsabilidades ideal.
+✅ Esta es la separación de responsabilidades ideal.
 
-Has llegado al corazón de una arquitectura distribuida bien diseñada. Vamos a formalizarlo:
+Hemos llegado al corazón de una arquitectura distribuida bien diseñada. Vamos a formalizarlo:
 
 🏗️ División de responsabilidades
 
