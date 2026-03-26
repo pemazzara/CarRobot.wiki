@@ -45,7 +45,7 @@ Hemos llegado al corazón de una arquitectura distribuida bien diseñada. Vamos 
 │  └─────────────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────────────┘
 
-Esta estructura es **sólida y sigue una lógica de diseño jerárquico muy profesional** (separación de *Planning* y *Acting*). Dividir la carga entre "Estrategia" y "Ejecución" permite que el Master no se bloquee con cálculos de señales PWM y que el Slave mantenga un determinismo estricto en el lazo de control.
+La estructura que planteas es **sólida y sigue una lógica de diseño jerárquico muy profesional** (separación de *Planning* y *Acting*). Dividir la carga entre "Estrategia" y "Ejecución" permite que el Master no se bloquee con cálculos de señales PWM y que el Slave mantenga un determinismo estricto en el lazo de control.
 
 Sin embargo, hay algunos puntos técnicos y de arquitectura que deberías considerar para asegurar que el sistema sea estable:
 
