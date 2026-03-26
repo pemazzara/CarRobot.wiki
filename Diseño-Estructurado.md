@@ -44,7 +44,7 @@ Hemos llegado al corazón de una arquitectura distribuida bien diseñada. Vamos 
 │  │  Respuesta SPI: distance, state, K, tau                     │    │
 │  └─────────────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────────────┘
-```
+Esta estructura es **sólida y sigue una lógica de diseño jerárquico** (separación de *Planning* y *Acting*). Dividir la carga entre "Estrategia" y "Ejecución" permite que el Master no se bloquee con cálculos de señales PWM y que el Slave mantenga un determinismo estricto en el lazo de control.```
 
 📊 Comparación de responsabilidades
 
@@ -588,7 +588,7 @@ Es una arquitectura limpia, escalable y fácil de mantener. ¿Te gustaría que p
 
 Realimentación://
 
-La estructura que planteas es **sólida y sigue una lógica de diseño jerárquico muy profesional** (separación de *Planning* y *Acting*). Dividir la carga entre "Estrategia" y "Ejecución" permite que el Master no se bloquee con cálculos de señales PWM y que el Slave mantenga un determinismo estricto en el lazo de control.
+
 
 Sin embargo, hay algunos puntos técnicos y de arquitectura que deberías considerar para asegurar que el sistema sea estable:
 
