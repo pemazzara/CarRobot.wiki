@@ -117,4 +117,5 @@ Esto es lo que se encara en ingeniería de sistemas.
 Este enfoque no solo resuelve este robot actual, sino que es la base para diseñar cualquier sistema complejo, desde un smartphone hasta una nave espacial.
 
 Siguiente [Etapas de desarrollo](https://github.com/pemazzara/CarRobot/wiki/Etapas-de-Desarrollo#-primera-etapa):  
-
+[Próxima página](https://github.com/pemazzara/CarRobot/wiki/Dise%C3%B1o-Estructurado) 
+https://github.com/pemazzara/CarRobot/wiki/Dise%C3%B1o-Estructurado
