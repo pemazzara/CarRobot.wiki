@@ -293,3 +293,140 @@ void setup() {
 · Transiciones automáticas: La FSM del Master reacciona automáticamente al estado del Slave (emergencia, calibración, etc.). También responde a comandos explícitos del usuario.
 
 Este diseño mantiene separadas las responsabilidades: SPI actualiza los datos, BLE recibe comandos, y la FSM centraliza la lógica de estado, generando el feedback para la app.
+
+
+masterFSMTask complementa a bleTask y a masterSpiTask. Cada una tiene una responsabilidad distinta. La arquitectura correcta es la siguiente:
+
+---
+
+🏗️ Arquitectura de tareas en el Master
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         MASTER (ESP32)                          │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  ┌──────────────────┐    ┌──────────────────┐                   │
+│  │   bleTask        │    │   spiMasterTask  │                   │
+│  │ (BLE comm)       │    │ (SPI comm)       │                   │
+│  │ - Recibe comandos│    │ - Envía comandos │                   │
+│  │   del usuario    │    │   al Slave       │                   │
+│  │ - Envía estado   │    │ - Recibe datos   │                   │
+│  │   a la app       │    │   del Slave      │                   │
+│  └────────┬─────────┘    └────────┬─────────┘                   │
+│           │                       │                             │
+│           │ (cola)                │ (globalSensorData)          │
+│           ▼                       ▼                             │
+│  ┌──────────────────────────────────────────────┐               │
+│  │              masterFSMTask                   │               │
+│  │  (FSM central - coordina todo)               │               │
+│  │  - Lee datos del Slave                       │               │
+│  │  - Procesa comandos BLE                      │               │
+│  │  - Actualiza estados                         │               │
+│  │  - Genera paquete de estado                  │               │
+│  └──────────────────────────────────────────────┘               │
+│                                                                  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+📋 Responsabilidades de cada tarea
+
+Tarea Responsabilidad Comunicación
+spiMasterTask Comunicación SPI con el Slave.   Envía comandos (drive, calibración, etc.).   Recibe respuestas y actualiza globalSensorData. Escribe en globalSensorData (con mutex)   Lee comandos de una cola (opcional)
+bleTask Comunicación BLE con la app.   Recibe comandos del usuario y los pone en una cola.   Envía el paquete de estado MasterStatusPacket a la app. Lee de xBLECommandQueue (comandos del usuario)   Lee de xStatusQueue o directamente globalSensorData para enviar estado
+masterFSMTask Lógica central de la máquina de estados.   Lee datos del Slave (globalSensorData).   Procesa comandos BLE (desde cola).   Actualiza SystemState.   Genera paquete de estado y lo envía a la app (o a una cola para bleTask). Lee globalSensorData (con mutex)   Lee xBLECommandQueue   Escribe en SystemState (FSM)   Escribe en xStatusQueue para BLE (opcional)
+
+---
+
+🔧 Implementación con colas de comunicación
+
+1. Definición de colas
+
+```cpp
+// En main.cpp o global
+QueueHandle_t xBLECommandQueue;    // bleTask → masterFSMTask
+QueueHandle_t xStatusQueue;        // masterFSMTask → bleTask (para enviar estado)
+```
+
+Inicialización en setup():
+
+```cpp
+xBLECommandQueue = xQueueCreate(10, sizeof(BLECommand_t));
+xStatusQueue = xQueueCreate(10, sizeof(MasterStatusPacket_t));
+```
+
+2. bleTask (simplificada)
+
+```cpp
+void bleTask(void *pvParameters) {
+    BLECommand_t cmd;
+    MasterStatusPacket_t statusPacket;
+
+    while (1) {
+        // 1. Procesar comandos BLE entrantes (desde la app)
+        if (ble_received_command()) {
+            cmd.command = ble_get_command();
+            cmd.speed = ble_get_speed();
+            cmd.angle = ble_get_angle();
+            xQueueSend(xBLECommandQueue, &cmd, 0); // enviar a la FSM
+        }
+
+        // 2. Enviar estado a la app (si hay paquete listo)
+        if (xQueueReceive(xStatusQueue, &statusPacket, 0) == pdTRUE) {
+            ble_send_status(&statusPacket);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(20)); // 50 Hz para BLE
+    }
+}
+```
+
+3. spiMasterTask (simplificada)
+
+```cpp
+void spiMasterTask(void *pvParameters) {
+    SPIFrame_t txFrame, rxFrame;
+
+    while (1) {
+        // 1. Enviar comando pendiente (si hay)
+        if (xQueueReceive(xSPICommandQueue, &txFrame, 0) == pdTRUE) {
+            spi_transfer(&txFrame, &rxFrame);
+        } else {
+            // Enviar heartbeat o solicitud de estado
+            txFrame.messageType = MSG_TYPE_REQUEST;
+            txFrame.specific.req.type = REQ_STATUS_UPDATE;
+            spi_transfer(&txFrame, &rxFrame);
+        }
+
+        // 2. Procesar respuesta y actualizar globalSensorData
+        updateSensorDataFromSPI(rxFrame);
+
+        vTaskDelay(pdMS_TO_TICKS(20)); // 50 Hz
+    }
+}
+```
+
+4. masterFSMTask (corazón de la lógica)
+
+
+
+✅ Ventajas de esta separación
+
+Beneficio Explicación
+Desacoplamiento Cada tarea tiene una única responsabilidad.
+Modularidad Se puede modificar BLE o SPI sin afectar la FSM.
+Pruebas Se puede simular cada componente por separado.
+Rendimiento La FSM no se bloquea esperando BLE o SPI.
+Escalabilidad Se pueden añadir más tareas (ej. logger, debug) sin afectar el núcleo.
+
+---
+
+📌 Conclusión
+
+· bleTask: se encarga de la comunicación BLE (recibir comandos, enviar estado).
+· spiMasterTask: se encarga de la comunicación SPI (enviar comandos, recibir datos).
+· masterFSMTask: es el cerebro que procesa los datos, actualiza la FSM y coordina las acciones.
+
+Ninguna sustituye a la otra; todas trabajan en conjunto a través de colas y mutex. Esta arquitectura es robusta, escalable y sigue el principio de separación de responsabilidades.
