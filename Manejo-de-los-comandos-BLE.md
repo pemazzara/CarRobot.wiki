@@ -378,3 +378,5 @@ Paso Origen Destino Contenido
 10 bleTask App (BLE) Estado actualizado
 
 Este flujo mantiene la FSM centralizada y asegura que ningún comando se envíe al Slave sin pasar por la lógica de estado del Master.
+
+También hay que observar el contenido, sentido y propósito de los mensajes. Tanto en BLE como en SPI, son bidireccionales. De los mensajes que envía el usuario algunos campos son para el Máster (MODO: manual, auto) otros para el Slave (tipo, velocidad, ángulo).Los mensajes que se envían por SPI tienen partes que llenan por una tarea y otras por otra 
