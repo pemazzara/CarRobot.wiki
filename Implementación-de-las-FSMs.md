@@ -677,3 +677,4 @@ if (alerts & 0x01) {
 Aquí el Slave ha tomado una decisión de forma autónoma. Sin embargo, el Máster todavía cree que el sistema está en `SYSTEM_STATE_READY` y sigue enviando `targetSpeed`. 
 
 ¿Cómo debería el Slave informar al Máster que "ha tomado el control" por seguridad para que el estado global de la FSM en el Máster también cambie a `EMERGENCY`? 🚨
+
