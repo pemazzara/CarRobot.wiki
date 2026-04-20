@@ -1,17 +1,12 @@
-Si el log del ESP32 confirma que se está enviando el valor **1944**, pero en la pantalla de Android ves **0**, tenemos un problema de "tubería". Los datos salen de la casa, pero no llegan al grifo.
+Si el log del ESP32 confirma que se está enviando el valor correcto, pero en la pantalla de Android ves **0**, tenemos un problema de "tubería". Los datos salen de la casa, pero no llegan al grifo.
 
 Aquí tienes los 3 puntos exactos donde se está perdiendo ese valor, ordenados de más a menos probable:
 
 ---
 
-### 1. El Error del UUID en `onCharacteristicChanged` (Casi Seguro)
-En tu mensaje anterior, pusiste que en Android estabas filtrando así:
-`if (characteristic.uuid == UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"))`
-
-**Este es el problema.** El UUID `2902` es el descriptor (el interruptor), pero el paquete con la distancia llega a través del UUID de la **característica de datos** (`beb5483e...`).
-
-* **Si dejas el `2902`**: El bloque `processIncomingData` nunca se ejecuta. El `uiState` nunca se actualiza y la pantalla se queda en el valor inicial (0).
-* **Solución**: Cambia ese UUID por el de tu característica de datos (`CHARACTERISTIC_UUID`).
+### 1. El UUID en `onCharacteristicChanged`
+El paquete con la distancia llega a través del UUID de la **característica de datos** (`beb5483e...`).
+(`CHARACTERISTIC_UUID`).
 
 ---
 
