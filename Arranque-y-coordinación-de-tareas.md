@@ -1,21 +1,23 @@
-Al introducir la FSM del Slave, inicializada en READY para prueba:     currentState = SLAVE_STATE_READY;
-    previousState = SLAVE_STATE_READY; ...     // Máquina de estados
-    switch (currentState) {          case SLAVE_STATE_READY:
-            // Leer sensores y actualizar datos de estado
-            
-            if(sonar->getLastSonarData(data)){
-                lastDistance = data.distance;
-                emergencyFlag = data.emergency;
-                movingFlag = data.a_vel > 0.05f; // umbral de movimiento
-                errorFlag = !data.sensor_ok;
-            }; // Actualizar datos del sonar
-            statusFlags = motorController->getMotorStatus();
-            speedController.updateControl();
-            // En READY, solo monitorear emergencias
-            if (lastDistance < DISTANCIA_CRITICA_STOP) {
-                transitionTo(SLAVE_STATE_EMERGENCY);
-            }
-            break; ... Este sería el punto en que arrancaría el control del motor. En la motorTask sólo tendría:         if (SPISlave::isCommandReady()) {
+Al introducir la FSM del Slave, inicializada en READY para prueba:
+currentState = SLAVE_STATE_READY;
+previousState = SLAVE_STATE_READY;     //Y en el switch case de la Máquina de estados:
+switch (currentState) {
+case SLAVE_STATE_READY:
+// Leer sensores y actualizar datos de estado
+if(sonar->getLastSonarData(data)){ lastDistance = data.distance;
+emergencyFlag = data.emergency;
+movingFlag = data.a_vel > 0.05f; // umbral de movimiento
+errorFlag = !data.sensor_ok;
+}; // Actualizar datos del sonar
+statusFlags = motorController->getMotorStatus();
+speedController.updateControl();
+// En READY, solo monitorear emergencias
+if (lastDistance < DISTANCIA_CRITICA_STOP) {
+transitionTo(SLAVE_STATE_EMERGENCY);
+}
+break;
+... Este sería el punto en que arrancaría el control del motor. En la motorTask sólo tendría:
+if (SPISlave::isCommandReady()) {
             ControlCommand_t cmd = SPISlave::getLastCommand();
             Serial.printf("✅ Cmd Listo: Type=%d, PWM: %d, Angle: %d\n", cmd.type, cmd.speed, cmd.angle);   
             speedController.setTargetFromMaster(cmd);
