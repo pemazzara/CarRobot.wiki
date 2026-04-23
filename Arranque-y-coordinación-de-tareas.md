@@ -62,3 +62,81 @@ Al introducir la FSM del Slave, inicializada en READY para prueba:     current
     
     last_error = error;
 } ¿Es correcta esta cadena de acciones?
+
+La estructura que planteas es **lógica y robusta**. Estás separando correctamente la **recepción de la orden** (SPI), la **supervisión del sistema** (FSM) y la **ejecución del algoritmo** (Controlador).
+
+Aquí tienes el análisis de la cadena de acciones y un par de puntos críticos para que no te den problemas en la práctica:
+
+---
+
+### 1. La Cadena de Mando (Análisis)
+La secuencia es correcta porque sigue el principio de **"Separación de Responsabilidades"**:
+
+1.  **`motorTask` (El Mensajero):** Se encarga solo de la comunicación. Recibe el paquete SPI, actualiza el `target` en el controlador y refresca el timestamp del Watchdog. Es pasivo; no decide qué hacer, solo guarda la última instrucción.
+2.  **`fsm.update()` (El Supervisor):** Aquí es donde reside la inteligencia. Si el estado es `READY`, permite que el controlador actúe. Si la distancia es crítica, cambia a `EMERGENCY`, lo cual automáticamente bloquea el paso en el siguiente ciclo.
+3.  **`updateControl()` (El Ejecutor):** Calcula el error y aplica el PID + Feedforward.
+
+---
+
+### 2. Puntos Críticos a Revisar
+
+#### A. El Dilema del Tiempo (Sampling Time)
+Para que un PID funcione correctamente, el tiempo entre llamadas a `updateControl()` debe ser constante. 
+* Si llamas a `updateControl()` dentro del `case SLAVE_STATE_READY` de la FSM, asegúrate de que esa FSM se ejecute en un bucle con un `vTaskDelay` o un timer fijo (ej. cada 20ms).
+* **Riesgo:** Si el tiempo varía, el término Integral (`error_integral += error * CONTROL_PERIOD_S`) se vuelve inestable.
+
+#### B. El "Hard Stop" en el Watchdog
+En tu código tienes:
+```cpp
+if (now - last_valid_command_ms > 500) {
+    motorController.setPWM(0, 0, true);
+}
+```
+**Sugerencia:** En lugar de solo poner el PWM a 0, deberías forzar un cambio de estado en la FSM a `SLAVE_STATE_ERROR` o `EMERGENCY`. De lo contrario, tienes dos entidades peleándose por el motor: el Watchdog queriendo frenar y el `SpeedController` (dentro de la FSM) queriendo seguir en el siguiente ciclo.
+
+#### C. Orden de ejecución en `motorTask`
+El orden ideal para evitar "latigazos" en los motores sería:
+1.  Verificar SPI y actualizar `target`.
+2.  Ejecutar FSM (que internamente llama al controlador).
+3.  Verificar Watchdog (como última medida de gracia antes de salir del bucle).
+
+---
+
+### 3. Refinamiento Sugerido
+Para que la integración sea perfecta, podrías estructurar el bucle de la `motorTask` de esta forma:
+
+```cpp
+void motorTask(void *pv) {
+    while(1) {
+        uint32_t now = millis();
+
+        // 1. RECEPCIÓN
+        if (SPISlave::isCommandReady()) {
+            ControlCommand_t cmd = SPISlave::getLastCommand();
+            speedController.setTargetFromMaster(cmd);
+            last_valid_command_ms = now;
+        }
+
+        // 2. SEGURIDAD (Watchdog de comunicación)
+        if (now - last_valid_command_ms > 500) {
+            fsm.transitionTo(SLAVE_STATE_ERROR); // La FSM se encarga de parar motores
+        }
+
+        // 3. EJECUCIÓN (La FSM decide si llama a speedController.updateControl())
+        fsm.update(); 
+
+        vTaskDelay(pdMS_TO_TICKS(20)); // Tiempo de muestreo constante para el PID
+    }
+}
+```
+
+---
+
+### 4. Sobre el `SpeedController`
+El uso de **Feedforward** (`pwm_ff = target_avel / K_ff`) es una excelente decisión. Ayuda a que el PID no tenga que trabajar tanto, ya que el motor recibe de entrada el voltaje aproximado que necesita para esa velocidad, y el PID solo corrige las no-linealidades o el rozamiento.
+
+
+
+**Solo un detalle:** En `updateControl()`, asegúrate de que si `target_avel` es 0, reseteas también la `error_integral`. Si no, cuando el robot esté parado pero con un pequeño error acumulado, el motor podría "zumbar" intentando corregir algo que ya no tiene sentido.
+
+¿Has comprobado si el valor de `K_ff` se mantiene constante en todo el rango de velocidades o tiende a variar cuando la batería baja?
