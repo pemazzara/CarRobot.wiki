@@ -1,17 +1,17 @@
----
-Secuencia de eventos 
-Tenemos una FSM en el Slave, inicializada en READY para prueba:     
----
+Secuencia de eventos:
+Tenemos una FSM en el Slave, inicializada en READY para prueba:
+
 currentState = SLAVE_STATE_READY;
-previousState = SLAVE_STATE_READY;     // Máquina de estados
-    switch (currentState) {          case SLAVE_STATE_READY:
-            // Leer sensores y actualizar datos de estado
+previousState = SLAVE_STATE_READY; // Máquina de estados
+switch (currentState){
+case SLAVE_STATE_READY:
+// Leer sensores y actualizar datos de estado
 if(sonar->getLastSonarData(data)){
-                lastDistance = data.distance;
-                emergencyFlag = data.emergency;
-                movingFlag = data.a_vel > 0.05f; // umbral de movimiento
-                errorFlag = !data.sensor_ok;
-            }; // Actualizar datos del sonar
+lastDistance = data.distance;
+emergencyFlag = data.emergency;
+movingFlag = data.a_vel > 0.05f; // umbral de movimiento
+errorFlag = !data.sensor_ok;
+}; // Actualizar datos del sonar
             statusFlags = motorController->getMotorStatus();
 speedController.updateControl();
             // En READY, solo monitorear emergencias
