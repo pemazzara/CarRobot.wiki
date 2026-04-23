@@ -1,7 +1,7 @@
 ---
 Secuencia de eventos 
 Tenemos una FSM en el Slave, inicializada en READY para prueba:     
-
+---
 currentState = SLAVE_STATE_READY;
 previousState = SLAVE_STATE_READY;     // Máquina de estados
     switch (currentState) {          case SLAVE_STATE_READY:
