@@ -7,6 +7,7 @@ typedef struct __attribute__((packed)) {
     uint16_t timestamp;
     uint8_t state;        // Padding para llegar a 10 bytes
 } ControlCommand_t;
+
 Dentro de un frame:
 // Estructura Master -> Slave (Total: 2+10+2 = 14 bytes)
 typedef struct __attribute__((packed)) {
@@ -22,13 +23,14 @@ typedef enum : uint8_t {
     CMD_DRIVE = 1,
     CMD_HEARTBEAT = 2,
     CMD_READ_SENSORS = 3,
-    CMD_IDLE = 4,
-    CMD_READY = 5,
-    CMD_CALIBRATE = 6,
-    CMD_EMERGENCY = 7,
-    CMD_STATUS = 8,
-    CMD_RESET_EMERGENCY = 9,
-    CMD_RECONNECT = 10,
+    CMD_GET_SYSTEM = 4,
+    CMD_IDLE = 5,
+    CMD_READY = 6,
+    CMD_CALIBRATE = 7,
+    CMD_EMERGENCY = 8,
+    CMD_STATUS = 9,
+    CMD_RESET_EMERGENCY = 10,
+    CMD_RECONNECT = 11
 } ControlCommandType_t;
 
 Los tipos del 4 al 7 se usan para pedir cambio de estado:
@@ -44,6 +46,11 @@ typedef enum {
 El comando CMD_READ_SENSORS se utiliza para pedir telemetría al sonar.
 La respuesta se envía en una unión de dos estructuras: "motors" y "system"
 El tipo de respuesta se indica en en campo: ResponseType  type;  (Offset 2: 0 = Telemetría Motor, 1 = Sistema)
+
+typedef enum : uint8_t {
+    TYPE_SENSORS = 0,
+    TYPE_SYSTEM = 1,
+} ResponseType;
 
 // Slave -> Master (16 bytes total)
 #pragma pack(push, 1)
@@ -88,4 +95,57 @@ typedef struct __attribute__((packed)) {
     int16_t right_speed;
     uint8_t slave_state;    // Estado interno del Slave (bits de error, modo, etc)
 } SPIResponsePayload_t;
-Es decir, por ejemplo, un comando
+
+
+El flujo de los datos desde su llagada por SPI sería:
+En 
+void spiSlaveTask(void* pvParameters){... 
+      while(1) {... spiSlave.processSPICommunication();
+      }
+} ->
+void SPISlave::processSPICommunication(){...
+     // Nota: spi_rx_buffer es puntero, rx_frame es objeto (usamos &)
+     memcpy(&rx_local, spi_rx_buffer, sizeof(SPIFrame_t)); // Se copia el buffer rx en rx_local
+     // Procesar el comando
+     if (rx_local.magic_word == 0xA5) processReceivedCommand(rx_local);
+    
+    // PREPARAR LA RESPUESTA PARA LA SIGUIENTE VEZ
+    // Usamos una variable local para construir la respuesta tranquilamente
+    SPIResponseFrame_t nextResponse;
+    prepareResponse(nextResponse); 
+} ->
+void SPISlave::processReceivedCommand(const SPIFrame_t& rxFrame){
+    // 2. Guaradr y Señalar que hay nuevo comando        
+    if (xSemaphoreTake(cmd_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        last_command = rxFrame.payload;
+        xSemaphoreGive(cmd_mutex); // Liberar para que MotorTask lo procese
+        
+    }
+     xSemaphoreGive(cmd_ready_sem);   
+}
+Dado que la respuesta va a depender del tipo de comando, es decir, por ejemplo, un comando CMD_READ_SENSORS va a originar una respuesta ResponseType  type= TYPE_SENSORS; // = 0 = Telemetría ¿Cómo debemos implementar 
+void SPISlave::prepareResponse(SPIResponseFrame_t &txFrame){
+   memset(&txFrame, 0, sizeof(SPIResponseFrame_t)); // Limpiar todo, incluyendo padding
+    if (xSemaphoreTake(response_mutex, pdMS_TO_TICKS(10)) != pdTRUE) return;
+    // Rellenar la estructura de respuesta
+    txFrame.msg_id = getNextMsgId(); // Opcional: podrías implementar un contador de mensajes
+    // 1. Magic word
+    txFrame.magic_word = SPI_MAGIC_SLAVE;
+    // 2. Tipo de respuesta
+    // Acá es dónde se presenta la duda, ya que necesitaríamos saber el tipo de comando que llegó
+    txFrame.type = TYPE_SENSORS; // Por defecto, respondemos con datos de sensores
+    txFrame.payload.motors.motor_flags = 0;
+    
+    // Motores (Verificar que el puntero no sea NULL antes de usar ->)
+    if (motor_controller != nullptr && motor_controller->isInitialized()) {
+        txFrame.payload.motors.rpm_left = motor_controller->getCurrentLeft();
+        txFrame.payload.motors.rpm_right = motor_controller->getCurrentRight();
+    }
+    // Bit 0: Motores parados
+    if (motor_controller->getTargetLeft() == 0 && motor_controller->getTargetRight() == 0) {
+       txFrame.payload.motors.motor_flags |= 0x01; // Bit 0: motores parados
+    } 
+    else {
+            txFrame.payload.motors.motor_flags = 0x80; // Error: No vinculado o no inicializado
+        }
+}
