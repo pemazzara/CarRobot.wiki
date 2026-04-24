@@ -84,11 +84,44 @@ En la masterFSMTask:
         while (xQueueReceive(xBLECommandQueue, &bleCmd, 0) == pdTRUE) {
             // La función handleBLECommand ahora recibe referencia a pendingSPICmd y pendingSPI
             handleBLECommand(bleCmd, pendingSPICmd, pendingSPI);
-            //xQueueOverwrite(xControlQueue, &bleCmd);
         }
 
         // 3. Actualizar la FSM según los datos del Slave
-        updateFSMFromSlaveData(globalSensorData);
+        updateFSMFromSlaveData(globalSensorData); ...
+En handleBLECommand:
+        case 0x05: // CMD_SET_MODE
+                    SystemState::setBaseState(SYSTEM_STATE_READY);
+                    if (cmd.targetMode == 0x02 || cmd.targetMode == 0x00) { // MANUAL o JOYSTICK
+                        SystemState::setManualMode();
+                    } 
+                    else if (cmd.targetMode == 0x03) { // AUTOMATIC
+                        SystemState::setAutonomousMode();
+                    }
+                    break; ...
+Actualmente, cuando la App Android se inicia aparece una pantalla emergente que indica o bien "¡EMERGENCIA!" o "ERROR DE SISTEMA":   
+             // ControlScreen
+             // CAPA DE SEGURIDAD (Se muestra sobre todo lo demás)
+            when (uiState.systemBaseState) {
+                SystemBaseState.EMERGENCY -> {
+                    SafetyOverlay(
+                        title = "¡EMERGENCIA!",
+                        message = "Obstáculo detectado o parada forzada.",
+                        color = Color.Red,
+                        actionLabel = "RESETEAR",
+                        onAction = { viewModel.sendCommand(ControlCommand(ControlCommandType.RESET_EMERGENCY))}
+                    )
+                }
+                SystemBaseState.ERROR -> {
+                    SafetyOverlay(
+                        title = "ERROR DE SISTEMA",
+                        message = "Se perdió la comunicación con los motores.",
+                        color = Color.Gray,
+                        actionLabel = "REINTENTAR",
+                        onAction = {
+                            viewModel.sendCommand(ControlCommand(ControlCommandType.RECONNECT)) }
+                    )
+                }
+Esto se debería a que al iniciar el Slave no estría listo o su estado no ha sido actualizado
 
 En la comunicación Master-Slave se envían comandos 
 // Payload Master -> Slave (8 bytes)
