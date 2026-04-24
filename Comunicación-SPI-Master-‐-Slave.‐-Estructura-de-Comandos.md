@@ -121,8 +121,149 @@ Actualmente, cuando la App Android se inicia aparece una pantalla emergente que 
                             viewModel.sendCommand(ControlCommand(ControlCommandType.RECONNECT)) }
                     )
                 }
-Esto se debería a que al iniciar el Slave no estría listo o su estado no ha sido actualizado
+Esto se debería a que al iniciar el Slave no estría listo o su estado no ha sido actualizado.
+Para evitar la pantalla de "ERROR DE SISTEMA" en la spiMasterTask agregué en:
+while(1) { ...
+        ControlCommand_t reqCmd;
+        reqCmd.type = CMD_READ_SENSORS;
+        if (spiMaster.performSpiExchange(reqCmd, globalSensorData)){
+            SystemState::updateSyncTime(millis());
+        }
+¿Cómo debería ser el control de la FSM de Slave para evitar estos problemas?
+Para evitar que la app Android muestre inmediatamente los overlays de “ERROR DE SISTEMA” o “¡EMERGENCIA!” al arrancar, es necesario un control coordinado entre la FSM del Slave y la del Master, sobre todo en la fase de arranque. El problema surge porque el Master interpreta la ausencia de respuestas válidas como un error, y el Slave aún no ha notificado su estado real. Aquí te detallo **cómo diseñar correctamente la FSM del Slave** para que el sistema sea robusto desde el primer intercambio SPI.
 
+## 1. Principios fundamentales
+
+- **El Slave debe estar siempre listo para responder** una transacción SPI, incluso cuando sus motores no estén calibrados o esté en estado IDLE.  
+- Cada trama de respuesta debe incluir **el estado actual del Slave** (campo `state` en `system` o flags en `motors`), para que el Master sepa exactamente en qué fase se encuentra.  
+- Las transiciones de estado del Slave deben ser **no bloqueantes**, manejadas mediante una máquina de estados que se evalúa en cada ciclo.  
+- La detección de emergencias (sobrecorriente, obstáculo, error de motor) la hace el propio Slave y lo refleja en la respuesta. El Master se limita a replicar ese estado en su UI.
+
+## 2. Diseño de la FSM del Slave
+
+### 2.1. Estados definidos
+Ya tienes `SlaveState_t` con `IDLE, CALIBRATION, READY, EMERGENCY`. Añade uno de inicialización (opcional) si necesitas una fase de configuración interna al boot.
+
+### 2.2. Transiciones controladas por comandos
+Cuando el Master envía ciertos comandos, el Slave actualiza su estado interno:
+
+| Comando recibido         | Acción en el Slave                                                                 |
+|--------------------------|------------------------------------------------------------------------------------|
+| `CMD_CALIBRATE`          | Entra en `CALIBRATION` e inicia el proceso de calibración de forma no bloqueante. |
+| `CMD_READY`              | Si la calibración fue exitosa, pasa a `READY`. Si no, se mantiene o notifica error.|
+| `CMD_STOP`               | Detiene motores, pero **no cambia de estado** (puede seguir en READY).             |
+| `CMD_EMERGENCY`          | Fuerza el paso a `EMERGENCY` (por comando del usuario o por seguridad).            |
+| `CMD_RESET_EMERGENCY`    | Sale de `EMERGENCY` solo si las condiciones de seguridad se han restablecido.      |
+| `CMD_READ_SENSORS`       | No cambia el estado, simplemente prepara la telemetría.                            |
+| `CMD_GET_SYSTEM`         | Ídem, pero devuelve datos del sistema.                                             |
+
+### 2.3. Emergencias autónomas
+El Slave debe monitorizar continuamente (por ejemplo, en la tarea de control de motores o en la SPI task) condiciones como:
+- Sobrecorriente en algún motor.
+- Temperatura excesiva.
+- Fallo en el encoder.
+- Pérdida de comunicación con sensores críticos.
+
+Cuando se detecta una de ellas, el Slave **se auto‑transiciona a `EMERGENCY`** y lo refleja en la siguiente respuesta. Así el Master lo sabrá inmediatamente después de la próxima transacción SPI.
+
+### 2.4. Procesamiento de comandos en el Slave
+Dentro de `processReceivedCommand` (que se ejecuta en el contexto de la tarea SPI), evalúas el campo `type` y actualizas una variable global `current_state`. No realices acciones bloqueantes aquí; simplemente cambias el estado y, si es necesario, activas banderas para que otras tareas ejecuten la calibración, etc.
+
+Ejemplo simplificado:
+```cpp
+void SPISlave::processReceivedCommand(const SPIFrame_t& rxFrame) {
+    // ... copia de comando y semáforos ...
+    switch (rxFrame.payload.type) {
+        case CMD_CALIBRATE:
+            if (current_state != EMERGENCY) {
+                current_state = SLAVE_STATE_CALIBRATION;
+                startCalibration(); // bandera para la tarea de calibración
+            }
+            break;
+        case CMD_READY:
+            if (current_state == SLAVE_STATE_CALIBRATION && calibration_ok) {
+                current_state = SLAVE_STATE_READY;
+            }
+            break;
+        case CMD_EMERGENCY:
+            current_state = SLAVE_STATE_EMERGENCY;
+            break;
+        case CMD_RESET_EMERGENCY:
+            if (current_state == SLAVE_STATE_EMERGENCY && checkSafeConditions()) {
+                current_state = SLAVE_STATE_IDLE; // o al estado previo
+            }
+            break;
+        // ... otros comandos
+    }
+    // Guardar el tipo de respuesta que se debe preparar
+    if (rxFrame.payload.type == CMD_READ_SENSORS) pending_response_type = TYPE_SENSORS;
+    else if (rxFrame.payload.type == CMD_GET_SYSTEM || 
+             rxFrame.payload.type == CMD_CALIBRATE) pending_response_type = TYPE_SYSTEM;
+    // ...
+}
+```
+
+### 2.5. Preparación de la respuesta
+En `prepareResponse`, además de rellenar los datos de sensores o sistema, **siempre incluye el estado actual del Slave**:
+
+- Si respondes con `TYPE_SENSORS`:
+  - El campo `motor_flags` puede contener bits de error (sobrecorriente, stall, etc.) que indican problemas.
+  - Puedes dedicar un bit o combinación para señalar que el Slave está en EMERGENCY.  
+  - Pero también es buena práctica que el `ResponseType` sea `TYPE_SYSTEM` y el campo `state` contenga directamente el `SlaveState_t`. Para simplificar, podrías responder siempre con `TYPE_SYSTEM` cuando el estado no sea READY, o incluso añadir un campo de estado en la unión de sensores (p.ej. usando `reserved` para el estado).
+
+Alternativa más limpia: modifica la estructura de respuesta para tener un campo fijo de estado del Slave en los primeros bytes, independientemente del payload. Pero si no quieres cambiar la estructura, usa la unión `system` para reportar estado y calibración cada vez que el Master pida `CMD_GET_SYSTEM` (y también en el arranque).
+
+De cualquiera de las formas, el Master debe poder leer ese campo.
+
+## 3. Estrategia de arranque del Master y su FSM
+
+Aunque la pregunta se centra en el Slave, para eliminar la pantalla inicial de error debes ajustar también el lado Master:
+
+- **No declares `SYSTEM_STATE_ERROR` al primer fallo de SPI**. Mantén un contador de intentos fallidos; solo pasa a ERROR tras 3‑5 fallos consecutivos.
+- Al arrancar, el Master está en `SYSTEM_STATE_BOOT` y su UI debería mostrar un “Conectando…” en lugar de un overlay de error.
+- En cuanto se reciba la primera respuesta SPI exitosa, el Master puede transicionar a `SYSTEM_STATE_READY` (si el Slave reporta `READY`) o a un estado intermedio.
+- El campo `slave_state` (o el `state` del payload de sistema) que envíe el Slave permite al Master mapear directamente a su `SystemBaseState_t`.
+
+Por ejemplo, en `updateFSMFromSlaveData`:
+```cpp
+switch (sensorData.slave_state) {
+    case SLAVE_STATE_IDLE:
+        SystemState::setBaseState(SYSTEM_STATE_READY);
+        SystemState::setIdleSubState(); // IDLE
+        break;
+    case SLAVE_STATE_READY:
+        SystemState::setBaseState(SYSTEM_STATE_READY);
+        // El substate lo decide el comando BLE (MANUAL/AUTONOMOUS)
+        break;
+    case SLAVE_STATE_EMERGENCY:
+        SystemState::setBaseState(SYSTEM_STATE_EMERGENCY);
+        break;
+    // ...
+}
+```
+Y la comunicación periódica que ya implementaste con `CMD_READ_SENSORS` mantiene actualizado ese dato.
+
+## 4. Ejemplo de flujo de inicio exitoso
+
+1. **Slave boot** → `current_state = SLAVE_STATE_IDLE`. Responde a cualquier SPI con `TYPE_SYSTEM` (o `TYPE_SENSORS` pero con flags indicando estado IDLE).
+2. **Master boot** → `SYSTEM_STATE_BOOT`. SPI task comienza a enviar `CMD_READ_SENSORS` cada ciclo.
+3. Tras la primera respuesta válida, el Master ve `slave_state = IDLE` → transición a `SYSTEM_STATE_READY` + substate `IDLE`.
+4. La app solo muestra el overlay de EMERGENCY cuando el estado es `SYSTEM_STATE_EMERGENCY`, y el de ERROR cuando se pierde comunicación durante varios ciclos.
+5. El usuario, mediante la app, envía `CMD_CALIBRATE`, `CMD_READY`, etc. El Slave los procesa y actualiza su estado; el Master detecta los cambios vía las respuestas periódicas y actualiza su propia FSM.
+
+## 5. Conclusión
+
+La clave es que el Slave:
+- **Nunca deje de responder** a las transacciones SPI.
+- **Reporte siempre su estado real** en la trama de respuesta.
+- **Transite a EMERGENCY automáticamente** ante fallos de hardware y se recupere solo por comando explícito o cuando la condición desaparezca.
+
+Y que el Master:
+- **Tolere algunos fallos de comunicación** antes de mostrar error.
+- Muestre una pantalla de “Conectando” en BOOT.
+- Mapee el estado reportado por el Slave a su propia FSM.
+
+Con estas pautas, la app jamás mostrará un error al iniciar si el Slave está funcionando, y reflejará fielmente la realidad del sistema.
 En la comunicación Master-Slave se envían comandos 
 // Payload Master -> Slave (8 bytes)
 typedef struct __attribute__((packed)) {
