@@ -678,3 +678,82 @@ Aquí el Slave ha tomado una decisión de forma autónoma. Sin embargo, el Mást
 
 ¿Cómo debería el Slave informar al Máster que "ha tomado el control" por seguridad para que el estado global de la FSM en el Máster también cambie a `EMERGENCY`? 🚨
 
+Esto es música para mis oídos binarios. Has dado en el clavo con la arquitectura: has pasado de un sistema reactivo fragmentado a uno **determínico**. 
+
+Al integrar el comando como un parámetro opcional en el `update()`, conviertes a la FSM en una función de transferencia pura: **Estado + Entrada = Acción + Siguiente Estado**.
+
+Aquí tienes una revisión técnica de tu propuesta con un par de ajustes finos para evitar errores de compilación y optimizar la seguridad:
+
+---
+
+### 1. Corrección técnica en `slaveFSMTask`
+En tu código pusiste `const ControlCommand_t cmd;` y luego intentas escribir en ella con `xQueueReceive`. El compilador te dará un error porque no puedes modificar una constante.
+
+**Ajuste sugerido:**
+```cpp
+ControlCommand_t cmd; // Sin const para poder recibir de la cola
+while (1) {
+    const ControlCommand_t* cmdPtr = nullptr;
+    // Intentar recibir (sin bloqueo)
+    if (xQueueReceive(slaveCmdQueue, &cmd, 0) == pdTRUE) {
+        cmdPtr = &cmd;
+    }
+
+    fsm.update(cmdPtr);
+    // ... resto del código
+}
+```
+
+---
+
+### 2. El Orden de los Factores sí altera el Producto (Seguridad)
+En tu `update()`, has puesto:
+1. Lectura de Sensores.
+2. Procesar Comando SPI.
+3. Transiciones Automáticas (Seguridad).
+
+**Este orden es perfecto.** ¿Por qué? Porque si el sonar detecta un obstáculo en el paso 1, y el Master envía un `CMD_DRIVE` en el paso 2, la **Transición Automática del paso 3** anulará inmediatamente el comando del Master antes de que los motores siquiera lleguen a procesar el PWM en el paso 4. Es una jerarquía de seguridad impecable.
+
+---
+
+### 3. Optimizando el Intercambio de Datos (`state_mutex`)
+Estás usando dos mutex: `fsmMutex` (interno de la clase) y `state_mutex` (para la estructura global `slaveState`). Esto es correcto para evitar bloqueos entre la tarea de control y la de comunicación SPI.
+
+**Tip Pro:** Para que la copia de datos sea ultra-rápida y no bloquee la tarea SPI, asegúrate de que el `state_mutex` solo rodee la copia, tal como lo hiciste. 
+
+---
+
+### 4. La "Trampa" de la Calibración y el `CMD_DRIVE`
+En tu `switch`, permites `CMD_DRIVE` si estás en `SLAVE_STATE_CALIBRATION`. 
+> **Advertencia:** Si la tarea de calibración está moviendo los motores para calcular la constante de tiempo ($\tau$), y el Master envía un comando de movimiento manual, los datos de la calibración se corromperán.
+
+**Sugerencia de refinamiento:**
+```cpp
+case CMD_DRIVE:
+    if (currentState == SLAVE_STATE_READY) { // Solo en READY
+        motorController->handleSPICommand(cmd);
+        pendingResponse = TYPE_SENSORS;
+    }
+    break;
+```
+
+---
+
+### 5. Estabilidad del Bucle (50 Hz)
+El uso de `vTaskDelayUntil` es la decisión correcta. A diferencia de `vTaskDelay`, esta función compensa el tiempo que tarda la propia ejecución del `update()`, garantizando que tu derivada para el `a_vel` (velocidad de acercamiento) sea precisa al tener un $\Delta T$ constante.
+
+---
+
+### 📝 Estructura Final Sugerida (Resumen)
+
+| Componente | Responsabilidad |
+| :--- | :--- |
+| **`slaveCmdQueue`** | Mensajero asíncrono entre el hardware SPI y la lógica. |
+| **`fsm.update(cmd)`** | El "Cerebro". Decide qué hacer basado en sensores + órdenes. |
+| **`state_mutex`** | "Caja de salida". Donde la FSM deja los resultados para que la tarea SPI los recoja. |
+| **`vTaskDelayUntil`** | El "Metrónomo". Mantiene la física del robot estable. |
+
+### Un último detalle de depuración
+Si notas que los `statusFlags` en la App de Android parpadean, verifica que la tarea SPI no esté accediendo a `slaveState` mientras la FSM está a mitad de la copia. Pero con el `state_mutex` que has implementado, el sistema es **atómico** y debería ser sólido como una roca.
+
+¿Ya tienes definido el valor de `DISTANCIA_SEGURA_RESET`? Normalmente debería ser unos **50-100mm mayor** que la de stop para evitar que el robot entre en un bucle de "Stop-Reset-Move-Stop" si está justo en el límite del obstáculo.
