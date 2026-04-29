@@ -678,6 +678,76 @@ Aquí el Slave ha tomado una decisión de forma autónoma. Sin embargo, el Mást
 
 ¿Cómo debería el Slave informar al Máster que "ha tomado el control" por seguridad para que el estado global de la FSM en el Máster también cambie a `EMERGENCY`? 🚨
 
+
+
+No es necesario repetirlo en todas las tareas, y de hecho, crear una referencia global es la forma más limpia de trabajar con un Singleton en sistemas embebidos.
+
+Aquí tienes las tres opciones para manejar esto y cuál es la más recomendada para tu arquitectura:
+
+### 1. La opción recomendada: Referencia Global
+Puedes declarar una referencia global en tu archivo `.cpp` (fuera de cualquier función). Esto te permite usar la palabra `fsm` en cualquier tarea de ese archivo sin tener que llamar a `getInstance()` constantemente.
+
+**En `main.cpp` o `SlaveTasks.cpp`:**
+```cpp
+// Referencia global para facilitar el acceso
+SlaveFSM& fsm = SlaveFSM::getInstance();
+
+void slaveFSMTask(void* pvParameters) {
+    while (1) {
+        fsm.update(); // Acceso directo y limpio
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+
+void spiTask(void* pvParameters) {
+    while (1) {
+        // ... recibir comando SPI ...
+        fsm.handleCommand(rxCmd.type, rxCmd.speed);
+    }
+}
+```
+
+### 2. ¿Por qué NO repetirlo en cada tarea?
+Aunque llamar a `SlaveFSM::getInstance()` en cada tarea es técnicamente correcto y seguro (el Singleton garantiza que siempre es el mismo objeto), hace que el código sea más verboso y difícil de leer.
+
+* **Mito de rendimiento:** Algunos creen que llamar a `getInstance()` es lento. En realidad, una vez que la instancia estática se crea, la función solo devuelve un puntero (es casi instantáneo), pero estéticamente ensucia el bucle principal de tus tareas.
+
+### 3. La opción "Encapsulada" (Si usas varios archivos)
+Si tu proyecto está dividido en muchos archivos `.cpp`, la referencia global del punto 1 solo funcionará en el archivo donde la declaraste. Para los demás archivos, tienes dos caminos:
+
+1.  **Usar `extern`:**
+    `extern SlaveFSM& fsm;` en un header común (poco elegante).
+2.  **Llamar al Singleton:** Usar `SlaveFSM::getInstance().metodo()` directamente en esos archivos específicos.
+
+---
+
+### Resumen de coherencia para tu `setup()`
+
+Para que todo funcione perfectamente, tu `setup` debería verse así:
+
+```cpp
+void setup() {
+    // 1. Obtener la referencia local para configurar
+    auto& fsmInstance = SlaveFSM::getInstance(); 
+
+    // 2. Inyectar dependencias (Setters)
+    fsmInstance.setMotorController(&motorController);
+    fsmInstance.setSonar(&sonar);
+    fsmInstance.setSpeedController(&speedController);
+    
+    // 3. Inicializar recursos internos (como el Mutex)
+    fsmInstance.begin(); 
+
+    // 4. Crear tareas
+    // Aquí fsmTask ya usará la referencia global 'fsm' definida arriba
+    xTaskCreate(slaveFSMTask, "FSM", 4096, NULL, 5, NULL);
+}
+```
+
+### Un detalle crítico: El Mutex y el Singleton
+Como vas a acceder a la `fsm` desde la tarea de **Control (FSM Task)** y la tarea de **Comunicación (SPI Task)**, asegúrate de que cada método público de tu Singleton (`handleCommand`, `update`, `getStatusFlags`) tome y suelte el Mutex interno que definiste. Esto evita que la tarea SPI lea datos corruptos mientras la tarea FSM los está escribiendo.
+
+**Conclusión:** Define `SlaveFSM& fsm = SlaveFSM::getInstance();` como una **referencia global** justo debajo de tus inclusiones de librerías. Es lo más cómodo, coherente y eficiente para un proyecto de robótica con FreeRTOS.
 Esto es música para mis oídos binarios. Has dado en el clavo con la arquitectura: has pasado de un sistema reactivo fragmentado a uno **determínico**. 
 
 Al integrar el comando como un parámetro opcional en el `update()`, conviertes a la FSM en una función de transferencia pura: **Estado + Entrada = Acción + Siguiente Estado**.
