@@ -48,7 +48,65 @@ En el Estado inicial CALIBRATE, deberíamos bloquear la motorTask.
 ✅ Solución: Estado de Calibración con motorTask Bloqueada
 
 Tienes razón, la forma más limpia es tener un estado de calibración que bloquee la motorTask para que no interfiera con las mediciones. Aquí tienes la implementación completa:
+Sí, debes evitar que la motorTask interfiera durante la calibración. La calibración necesita control exclusivo de los motores (p. ej., para moverlos a una velocidad fija y luego detenerlos). Si la motorTask está ejecutando su propio lazo de control en paralelo, se producirán conflictos (órdenes contradictorias, lecturas de posición inconsistentes, etc.).
 
+Opciones para evitar interferencias
+
+Opción 1 – Bandera de estado (recomendada, simple y segura)
+
+Haz que la motorTask lea el estado del esclavo desde la estructura compartida (protegida por mutex) y salte su lazo de control cuando el sistema esté en calibración.
+
+En la motorTask:
+
+```cpp
+void motorTask(void* pvParameters) {
+    while (1) {
+        // Leer estado actual del esclavo
+        xSemaphoreTake(state_mutex, portMAX_DELAY);
+        SlaveState_t currentState = slaveState.state;
+        xSemaphoreGive(state_mutex);
+
+        if (currentState == SLAVE_STATE_CALIBRATION || currentState == SLAVE_STATE_EMERGENCY) {
+            // Durante calibración/emergencia, la FSM controla los motores.
+            // Aquí solo aseguramos que el motorController no reciba órdenes
+            vTaskDelay(pdMS_TO_TICKS(5));
+            continue;
+        }
+
+        // Lazo normal de control de motores (solo en IDLE/READY)
+        motorController->updateSpeedControl(); // o lo que corresponda
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+```
+
+En updateCalibration() (FSM):
+
+La FSM setea directamente los comandos de motor (ej. motorController->setTargetSpeed(...)) durante la fase MOVING y los detiene con emergencyStop(). Como la motorTask está inactiva en ese momento, no hay conflicto.
+
+Opción 2 – Suspender la motorTask
+
+Menos elegante, pero válida si no quieres modificar el código de la tarea.
+
+```cpp
+// Al entrar en calibración
+vTaskSuspend(motorTaskHandle);
+...
+// Al salir de calibración
+vTaskResume(motorTaskHandle);
+```
+
+Desventaja: la tarea suspendida no puede reaccionar ante emergencias (aunque éstas se manejan en la FSM). Además, si olvidas reanudarla, los motores quedan inactivos.
+
+Opción 3 – Usar un mutex común sobre motorController
+
+Sincronizar todos los accesos al motorController con un mutex compartido entre la motorTask y la slaveFSMTask. Esto evitaría colisiones, pero no evita que ambas envíen comandos contradictorios; solo las serializa. Podrías combinarlo con la bandera de estado.
+
+Recomendación final
+
+La Opción 1 es la más limpia y alineada con tu arquitectura actual (FSM centralizada, estado compartido). Implementa la lectura del estado en la motorTask y deja que ésta simplemente no actúe durante la calibración. La calibración en sí se ejecuta íntegramente en la slaveFSMTask, que tiene control exclusivo de los motores durante ese tiempo.
+
+Con este ajuste, updateCalibration() correrá sin interferencias y el sistema será seguro y predecible.
 📋 Estructura de Estados
 
 ```cpp
