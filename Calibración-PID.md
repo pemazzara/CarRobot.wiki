@@ -1,6 +1,6 @@
 
 Tenemos dos Esp32 que se comunican por SPI. La idea es que el Slave arranque en un estado STATE_IDLE con los motores apagados, donde Espera que el Master le envie comandos por SPI. Los mensajes por SPI pueden ser comandos o pedidos de datos del sonar o de la calibracion.
-Cuando el Master envia el comando START_CALIBRATE, la FSM del Slave pasaria al estado STATE_CALIBRATE. En este estado la tarea slaveFSMTask ejecuta un updateControl y dentro de este último updateCalibration()
+Cuando el Master envia el comando START_CALIBRATE, la FSM del Slave pasaria al estado STATE_CALIBRATE. En este estado la tarea slaveFSMTask ejecuta un update() y dentro de este último updateCalibration()
 
 
 typedef enum {
