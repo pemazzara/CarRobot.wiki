@@ -8,7 +8,37 @@ typedef enum {
     STATE_READY = 2,
     STATE_EMERGENCY = 3
 } SlaveState_t;
+Sí, exactamente. updateCalibration() se ejecuta dentro de la tarea slaveFSMTask porque es llamada desde SlaveFSM::update(), y ésta a su vez se invoca en el bucle principal de esa tarea:
 
+```cpp
+// slaveFSMTask
+while (1) {
+    // ... recibir comando opcional ...
+    fsm.update(cmdPtr);   // <-- aquí se ejecuta todo, incluido updateCalibration()
+    // ... sincronizar slaveState ...
+    vTaskDelayUntil(...);
+}
+```
+
+Y dentro de SlaveFSM::update():
+
+```cpp
+switch (currentState) {
+    case SLAVE_STATE_CALIBRATION:
+        updateCalibration();
+        break;
+    ...
+}
+```
+
+✅ Implicaciones importantes
+
+· No bloqueante: tu implementación actual de updateCalibration() usa millis() para controlar tiempos, sin usar delay(). Esto es correcto y seguro dentro de una tarea de FreeRTOS, porque permite que la tarea ceda el procesador en cada iteración (vTaskDelayUntil al final del bucle).
+· Frecuencia de ejecución: se llama una vez cada ~20 ms (o la frecuencia que hayas configurado). Por lo tanto, la recolección de muestras en la fase MOVING ocurre a esa cadencia, lo que es suficiente para capturar datos del sonar.
+· Cuidado con largas operaciones: si en el futuro añadieras cálculos muy pesados (p.ej., procesar muchas muestras), deberías partirlos en varios ciclos o moverlos a otra tarea para no ralentizar la respuesta SPI. Por ahora, calculateCalibrationParams() parece ligero.
+· Acceso a recursos compartidos: al correr dentro de update(), ya estás protegido por fsmMutex, así que no hay conflictos con otras tareas.
+
+Resumiendo: sí, corre dentro de slaveFSMTask, y está perfectamente diseñado para ello mientras mantengas la lógica no bloqueante.
 SlaveState_t cñurrentState = STATE_IDLE;  //Arranca en idle
 void calibrationTask(void *pvParameters) {
     Serial.println("🔧 Iniciando calibración...");
