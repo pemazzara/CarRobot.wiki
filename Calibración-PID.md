@@ -1,14 +1,17 @@
-Yo
-/* Tenemos dos Esp32 que se comunican por SPI. La idea es que el Slave arranque en un estado STATE_IDLE con los motores apagados, donde Espera que el Master le envie comandos por SPI. Los mensajes por SPI pueden ser comandos o pedidos de datos del sonar o de la calibracion.
-Cuando el Master envia el comando START_CALIBRATE, la FSM del Slave pasaria al estado STATE_CALIBRATE. En este estado debe correr la tarea de calibacion:
-*/
+
+Tenemos dos Esp32 que se comunican por SPI. La idea es que el Slave arranque en un estado STATE_IDLE con los motores apagados, donde Espera que el Master le envie comandos por SPI. Los mensajes por SPI pueden ser comandos o pedidos de datos del sonar o de la calibracion.
+Cuando el Master envia el comando START_CALIBRATE, la FSM del Slave pasaria al estado STATE_CALIBRATE. En este estado la tarea slaveFSMTask ejecuta un updateControl y dentro de este último updateCalibration()
+
+
 typedef enum {
     STATE_IDLE = 0,
     STATE_CALIBRATE = 1,
     STATE_READY = 2,
     STATE_EMERGENCY = 3
 } SlaveState_t;
-Sí, exactamente. updateCalibration() se ejecuta dentro de la tarea slaveFSMTask porque es llamada desde SlaveFSM::update(), y ésta a su vez se invoca en el bucle principal de esa tarea:
+
+
+Es decir, updateCalibration() se ejecuta dentro de la tarea slaveFSMTask porque es llamada desde SlaveFSM::update(), y ésta a su vez se invoca en el bucle principal de esa tarea:
 
 ```cpp
 // slaveFSMTask
