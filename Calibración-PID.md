@@ -322,3 +322,109 @@ typedef enum {
 } SystemState_t;
 
 SystemState_t currentState = STATE_CALIBRATE;  // Arranca en calibración
+
+El problema es que las variables static dentro de updateCalibration() conservan su valor entre diferentes ciclos de calibración, pero no se reinician al iniciar una nueva calibración. Esto provoca comportamientos extraños, como que la máquina de estados se salte pasos o no haga nada visible.
+
+🔍 Diagnóstico
+
+1. Primera llamada
+      calibrationStepStart (static) se inicializa a 0.
+      Como millis() ya vale varios segundos, la condición millis() - calibrationStepStart < 2000 es falsa de inmediato.
+      → Se ejecuta el else:
+   ```cpp
+   motorController->emergencyStop();
+   step = ANALYZING;
+   calibrationStepStart = millis();
+   ```
+   El paso MOVING no recoge ninguna muestra. Luego pasa a ANALYZING, espera 500 ms, calcula parámetros (posiblemente con datos vacíos), llega a DONE, y finalmente transiciona a READY.
+   Resultado: el proceso completo ocurre en menos de 2 segundos, sin recoger datos reales, por lo que parece que “no hace nada”.
+2. Sucesivas calibraciones
+      Al final de DONE se hace step = MOVING, pero no se reinician calibrationStepStart ni calibrationIndex.
+      En la siguiente ejecución, calibrationStepStart tiene el valor guardado de la transición a DONE.
+      Al ser mayor que 0, y probablemente hace más de 2 segundos, otra vez el else salta inmediatamente y no recolecta datos.
+
+✅ Solución
+
+Hay que reiniciar explícitamente las variables de estado cada vez que se entra en el modo CALIBRATION. Para ello, lo más limpio es usar variables miembro de la clase SlaveFSM (no estáticas) que se inicializan en transitionTo(SLAVE_STATE_CALIBRATION).
+
+1. Añadir atributos a la clase SlaveFSM
+
+```cpp
+private:
+    enum CalStep { MOVING, ANALYZING, DONE };
+    CalStep calStep;
+    unsigned long calStepStart;
+    int calIndex;
+    float calMeasurements[100];   // o el tamaño que uses
+```
+
+2. Reiniciar en la transición a CALIBRATION
+
+En el método transitionTo() (o justo después de cambiar el estado), cuando el nuevo estado sea CALIBRATION:
+
+```cpp
+void SlaveFSM::transitionTo(SlaveState_t newState) {
+    if (newState == SLAVE_STATE_CALIBRATION) {
+        calStep = MOVING;               // empezar desde el principio
+        calStepStart = millis();        // ¡importante!
+        calIndex = 0;
+        calibrationProgress = 0;        // progreso inicial
+        // Opcional: limpiar mediciones anteriores
+        memset(calMeasurements, 0, sizeof(calMeasurements));
+    }
+    previousState = currentState;
+    currentState = newState;
+}
+```
+
+3. Reescribir updateCalibration() con las variables miembro
+
+```cpp
+void SlaveFSM::updateCalibration() {
+    switch (calStep) {
+        case MOVING:
+            // Esperar 2 segundos mientras se mueve el motor
+            if (millis() - calStepStart < 2000) {
+                if (calIndex < 100) {
+                    SonarSensorData_t data;
+                    if (sonar->getLastSonarData(data)) {  // verificar que haya dato
+                        calMeasurements[calIndex++] = data.a_vel;
+                        // progreso: 10% base + hasta 40% por recolección
+                        calibrationProgress = 10 + (calIndex * 40 / 100);
+                    }
+                }
+            } else {
+                // Termina fase de movimiento
+                motorController->emergencyStop();
+                calStep = ANALYZING;
+                calStepStart = millis();
+                calibrationProgress = 50;  // punto medio
+            }
+            break;
+
+        case ANALYZING:
+            if (millis() - calStepStart > 500) {
+                calculateCalibrationParams(); // usa calMeasurements y calIndex
+                calStep = DONE;
+                calStepStart = millis();
+                calibrationProgress = 90;
+            }
+            break;
+
+        case DONE:
+            if (millis() - calStepStart > 1000) {
+                transitionTo(SLAVE_STATE_READY);
+                // No hace falta resetear aquí, se hará en la próxima entrada a CALIBRATION
+            }
+            break;
+    }
+}
+```
+
+📌 Notas adicionales
+
+· Antes de arrancar el movimiento, conviene enviar un comando al motor (p.ej., velocidad constante) durante la fase MOVING. El código actual no lo muestra; asegúrate de activar los motores en transitionTo(CALIBRATION) o al entrar en el estado MOVING.
+· Protección de datos: si sonar->getLastSonarData() falla, es mejor no almacenar basura. Verifica la validez (como se hace en el ejemplo).
+· Si el motor se debe mover durante esos 2 segundos, puedes llamar a motorController->setTargetSpeed(...) justo al iniciar la calibración.
+
+Con estas correcciones, la calibración recolectará muestras reales y mostrará un progreso visible. ¿Necesitas ayuda con la parte del envío de comandos al motor durante la calibración?
