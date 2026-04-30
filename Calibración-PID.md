@@ -108,7 +108,28 @@ La Opción 1 es la más limpia y alineada con tu arquitectura actual (FSM centra
 
 Con este ajuste, updateCalibration() correrá sin interferencias y el sistema será seguro y predecible.
 📋 Estructura de Estados
+void motorTask(void* pvParameters) {
+    while (1) {
+        // Leer estado del sistema (con mutex)
+        xSemaphoreTake(state_mutex, portMAX_DELAY);
+        SlaveState_t state = slaveState.state;
+        xSemaphoreGive(state_mutex);
 
+        if (state == SLAVE_STATE_CALIBRATION || state == SLAVE_STATE_EMERGENCY) {
+            // Cruzar de brazos: no hacemos nada, la FSM tiene el control total.
+            vTaskDelay(pdMS_TO_TICKS(10));
+            continue;
+        }
+
+        // --- Lazo normal (IDLE, READY) ---
+        if (SPISlave::isCommandReady()) {
+            ControlCommand_t cmd = SPISlave::getLastCommand();
+            controller.setTargetFromMaster(cmd);
+        }
+        controller.updateControl();   // PID o lo que uses
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
 ```cpp
 // En tu archivo de configuración o main
 typedef enum {
