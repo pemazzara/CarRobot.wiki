@@ -1,3 +1,74 @@
+
+Implementar un sistema de **Handshake** para cambios de estado críticos es la mejor forma de asegurar que el usuario y el robot están siempre en la misma página. En el mundo de los sistemas inalámbricos, donde un paquete BLE puede perderse o retrasarse, el `needs_ack` es tu "seguro de vida" contra desincronizaciones.
+
+Aquí tienes cómo cerrar el círculo de esta lógica de confirmación:
+
+### 1. El Flujo del Handshake (Protocolo de Paso)
+
+No querrás pedir un ACK para cada paquete de telemetría (sería ineficiente), sino solo cuando cambies de `baseState` o `subState`.
+
+| Paso | Actor | Acción | Estado de `needs_ack` |
+| :--- | :--- | :--- | :--- |
+| **1** | **Master** | Detecta cambio (ej. de BOOT a IDLE). | `needs_ack = 1` |
+| **2** | **App** | Recibe el paquete, actualiza la UI y vibra. | - |
+| **3** | **App** | Envía un comando pequeño: `CMD_ACK_STATUS`. | - |
+| **4** | **Master** | Recibe el comando y limpia el flag. | `needs_ack = 0` |
+
+---
+
+### 2. Implementación en el Master (C++)
+
+En el `update()` de tu Master, cuando ejecutas una transición, disparas el requerimiento de confirmación:
+
+```cpp
+void MasterFSM::transitionTo(SystemBaseState_t newState) {
+    this->baseState = newState;
+    this->stateStartTime = millis();
+    
+    // Marcamos que necesitamos que la App nos confirme que vió el cambio
+    statusPacket.baseState = newState;
+    statusPacket.needs_ack = 1; 
+    
+    Serial.printf("🔄 Cambio de estado a %d. Esperando ACK de App...\n", newState);
+}
+
+// Cuando llega el comando desde Android por BLE
+void MasterFSM::onAckReceived() {
+    statusPacket.needs_ack = 0;
+    Serial.println("✅ App confirmó recepción del estado.");
+}
+```
+
+---
+
+### 3. Lógica de "Reintento" (Seguridad)
+
+Si `needs_ack` es `1`, el Master sabe que la App podría no estar enterada del estado actual. Puedes usar esto para:
+*   **Re-notificar:** Seguir enviando el paquete de status con mayor frecuencia hasta que llegue el ACK.
+*   **Bloqueo de seguridad:** No permitir que el robot pase de `IDLE` a `READY` hasta que la App confirme que ya está en modo `IDLE` (es decir, que el usuario ya tiene el control visual del robot).
+
+---
+
+### 4. ¿Cómo se vería el comando de ACK desde Android?
+
+Para no complicar el protocolo, el ACK de la App puede ser un comando simple de 1 o 2 bytes enviado a la característica de escritura (Write Characteristic) del ESP32:
+
+*   **Byte 0:** `0x41` (ASCII de 'A' de ACK).
+*   **Byte 1:** El ID del estado que está confirmando (opcional, para mayor seguridad).
+
+---
+
+### Beneficios de este enfoque
+
+1.  **Eliminas el "Estado Fantasma":** Evitas que el robot crea que está en `MANUAL` mientras la App sigue mostrando la pantalla de `BOOT`.
+2.  **Confirmación de Emergencia:** Cuando el robot entra en `EMERGENCY` por el sonar, el `needs_ack` obliga a la App a mostrar el aviso de forma persistente hasta que el usuario pulse "Entendido".
+3.  **Depuración:** Si ves que el `needs_ack` se queda en `1` mucho tiempo, sabes que tienes un problema de interferencia o lag en el Bluetooth.
+
+### Un toque de optimización
+> [!TIP]
+> No bloquees el hilo principal esperando el ACK. Deja que el robot siga su lógica, pero usa el `needs_ack == 1` como una condición para **congelar** ciertas acciones (como iniciar la marcha) hasta que el canal de comunicación sea bidireccional y seguro.
+
+¿Ya tienes configurada la característica de **escritura** en el ESP32 para recibir estos comandos desde Android?
 Para implementar el mecanismo de ACK desde la app Android hacia el ESP32 Master necesitas coordinar ambas partes: que la app sepa cuándo debe enviar el ACK y que el Master lo procese correctamente para cerrar el ciclo. A continuación te detallo una implementación completa y robusta.
 
 ---
