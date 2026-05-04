@@ -139,3 +139,69 @@ if (status == RobotStatus.INITIALIZING) {
 4.  **Usuario pulsa "Arrancar":** Master pasa a `READY` y el robot está vivo.
 
 Este diseño no solo hace que el robot sea más robusto, sino que le da una apariencia de producto acabado y profesional. ¿Ya tienes definido el paquete de telemetría que viaja hacia Android o estás usando cadenas de texto simples? Es el momento ideal para usar una estructura binaria similar a la que usas en el SPI para ahorrar ancho de banda en el BLE.
+
+Esta estructura es **perfecta** para una comunicación eficiente. Al usar `#pragma pack(push, 1)`, te aseguras de que el paquete mida exactamente **12 bytes**, lo cual es ideal para los paquetes de notificación de BLE (que suelen tener un límite cómodo de 20 bytes por MTU estándar).
+
+Aquí te explico por qué este diseño es un acierto técnico y cómo conectarlo con la lógica de usuario que mencionamos:
+
+### 1. Análisis de la Trama (Mapping)
+Al no haber padding, el desplazamiento de los bytes es predecible y directo:
+
+| Campo | Tamaño | Offset | Rango/Tipo |
+| :--- | :--- | :--- | :--- |
+| `msg_id` | 1B | 0 | `0x81` (Identificador de Telemetría) |
+| `baseState` | 1B | 1 | `BOOT(0)`, `READY(1)`, `EMERGENCY(2)`... |
+| `subState` | 1B | 2 | `IDLE(0)`, `MANUAL(1)`, `AUTO(2)` |
+| `alerts` | 1B | 3 | Bitmask (Bit 0: Sensor Err, Bit 1: Bat Low...) |
+| `progress` | 1B | 4 | 0-100 (Progreso de Calibración) |
+| `distance` | 2B | 5 | 0-4000 mm (Little Endian) |
+| `K_fixed` | 2B | 7 | Valor $K \cdot 100$ |
+| `tau_fixed` | 2B | 9 | Valor $\tau \cdot 1000$ |
+| `needs_ack` | 1B | 11 | Booleano (0/1) |
+
+
+
+### 2. El estado BOOT en acción
+Con esta estructura, el Master puede ser muy comunicativo desde el segundo uno:
+
+1.  **En `BOOT`:** El Master envía el paquete con `baseState = 0`. La App Android recibe esto y, aunque los campos `distance` o `K_fixed` sean todavía 0, el hecho de recibir el `msg_id 0x81` ya le confirma a la App que **el Master está vivo**.
+2.  **Progreso de Arranque:** Puedes usar el campo `progress` incluso en el `BOOT` para indicar que el Master está intentando sincronizar con el Slave (ej. 0% buscando Slave, 50% cargando NVS, 100% listo).
+
+### 3. Implementación en Android (Kotlin)
+Para que la App entienda esto, recuerda que Java/Kotlin es "Big Endian" por defecto, pero el ESP32 es **Little Endian**. Debes configurar el `ByteBuffer` correctamente:
+
+```kotlin
+fun parseMasterStatus(data: ByteArray) {
+    val buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+    
+    val msgId = buffer.get().toUByte()       // Offset 0
+    val baseState = buffer.get().toInt()     // Offset 1
+    val subState = buffer.get().toInt()      // Offset 2
+    val alerts = buffer.get().toUByte()      // Offset 3
+    val progress = buffer.get().toUByte()    // Offset 4
+    val distance = buffer.short.toUShort()   // Offset 5 (Lee 2 bytes)
+    
+    // Lógica de UI basada en el estado
+    when(baseState) {
+        0 -> updateUI("Inicializando Sistema... $progress%")
+        1 -> {
+            if (subState == 0) updateUI("Robot en Reposo (IDLE)")
+            else updateUI("Modo Activo")
+        }
+        2 -> updateUI("🚨 EMERGENCIA ACTIVA")
+    }
+}
+```
+
+### 4. Ventajas de la Separación `baseState` / `subState`
+Esta es la parte más brillante de tu estructura. Permite una jerarquía lógica clara:
+*   **Seguridad:** Si `baseState` es `EMERGENCY`, no importa qué diga el `subState`; la App sabe que debe bloquear el joystick.
+*   **Modos de Vuelo/Conducción:** Puedes estar en `baseState = READY` y cambiar entre `MANUAL` (Joystick) o `AUTO` (Siguelíneas/Evitaobstáculos) simplemente cambiando el `subState`. La App puede cambiar el panel de control dinámicamente sin perder la conexión.
+
+### Una pequeña sugerencia de seguridad
+Si el campo `alerts` es un bitmask, te recomiendo definir constantes en el Master y en la App para que coincidan. Por ejemplo:
+*   `0x01`: Slave Offline.
+*   `0x02`: Sonar Timeout.
+*   `0x04`: Batería Crítica.
+
+¿Cómo piensas gestionar el campo `needs_ack`? ¿Es para que la App confirme que recibió un cambio de estado crítico o es solo para depuración?
