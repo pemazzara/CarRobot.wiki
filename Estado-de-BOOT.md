@@ -54,3 +54,88 @@ case MASTER_STATE_BOOT:
 El estado **BOOT** garantiza el **determinismo**. Asegura que para cuando tu App de Android se conecte, el Master ya haya comprobado que el Slave está vivo, que los sensores están calibrados y que el bus de datos es confiable. Es el filtro que evita que un error de hardware se convierta en un accidente físico.
 
 ¿Tienes pensado implementar algún tipo de "self-test" (autodiagnóstico) en este estado antes de pasar a IDLE, o prefieres que pase lo más rápido posible?
+
+Totalmente de acuerdo. En una arquitectura profesional, el **Handshake** no es solo entre el Master y el Slave, sino que debe cerrarse en un círculo de tres: **Slave ↔ Master ↔ App Android**.
+
+Si la aplicación no sabe qué está pasando durante el arranque, la experiencia de usuario es frustrante (el usuario toca botones que no responden o recibe datos basura). Comunicar el estado de `BOOT` es esencial por tres razones:
+
+### 1. El "Handshake" Visual (UX/UI)
+Mientras el robot está en `BOOT`, la App debería mostrar un estado de "Inicializando hardware..." o una barra de progreso. Esto evita que el usuario intente enviar comandos de movimiento antes de que los punteros y los mutex estén creados.
+
+### 2. Diagnóstico Temprano
+Si el Master detecta que el Slave no responde por SPI en el estado `BOOT`, puede enviar un flag específico a la App: `ERROR_SLAVE_OFFLINE`. Así, en lugar de una pantalla vacía, el usuario ve un mensaje claro: *"Error de comunicación interna: Verifica la conexión SPI"*.
+
+### 3. Sincronización de la Telemetría
+El Master debe informar cuando ha pasado de `BOOT` a `IDLE`. En ese momento, la App Android puede:
+* Habilitar el Joystick o los controles.
+* Empezar a graficar los sensores.
+* Permitir la entrada al estado de `CALIBRATION`.
+
+---
+
+### Implementación sugerida en el Master
+
+Podrías añadir un campo de **Estado de Sistema** en el paquete de telemetría BLE que envías a Android:
+
+```cpp
+// En la estructura que envías por BLE a Android
+struct TelemetryPacket {
+    uint8_t systemState; // 0: BOOT, 1: IDLE, 2: CALIBRATING, 3: READY, 4: EMERGENCY
+    uint8_t batteryLevel;
+    // ... otros datos ...
+};
+
+// Dentro del ciclo de BOOT del Master
+void MasterFSM::update() {
+    switch(currentState) {
+        case MASTER_STATE_BOOT:
+            // Intentar sincronizar con el Slave
+            if (checkSlaveConnection()) {
+                // Notificar a la App que el hardware interno está OK
+                sendSystemStatusToApp(STATUS_INTERNAL_OK);
+                transitionTo(MASTER_STATE_IDLE);
+            } else {
+                // Notificar a la App que seguimos esperando al Slave
+                sendSystemStatusToApp(STATUS_WAITING_FOR_SLAVE);
+            }
+            break;
+        // ...
+    }
+}
+```
+
+---
+
+### Cómo manejarlo en la App de Android (Kotlin)
+
+En tu aplicación, el objeto que gestiona la conexión BLE debe observar este estado. Es una oportunidad perfecta para usar un `StateFlow` o un `LiveData`:
+
+
+
+```kotlin
+// Ejemplo conceptual en Kotlin para el ViewModel de la App
+val robotState = _bleData.map { packet ->
+    when(packet.systemState) {
+        0 -> RobotStatus.INITIALIZING
+        1 -> RobotStatus.CONNECTED_IDLE
+        3 -> RobotStatus.READY_TO_DRIVE
+        4 -> RobotStatus.EMERGENCY_STOP
+        else -> RobotStatus.UNKNOWN
+    }
+}
+
+// En la UI (Jetpack Compose o XML)
+if (status == RobotStatus.INITIALIZING) {
+    ShowCircularProgress("Sincronizando con los motores...")
+} else {
+    ShowControlPanel()
+}
+```
+
+### El flujo de confianza
+1.  **Encendido:** Master entra en `BOOT`. La App muestra "Conectando...".
+2.  **Sincronización:** Master recibe el primer OK del Slave. Master cambia a `IDLE`.
+3.  **App recibe IDLE:** El botón "Calibrar" o "Arrancar" se ilumina en verde.
+4.  **Usuario pulsa "Arrancar":** Master pasa a `READY` y el robot está vivo.
+
+Este diseño no solo hace que el robot sea más robusto, sino que le da una apariencia de producto acabado y profesional. ¿Ya tienes definido el paquete de telemetría que viaja hacia Android o estás usando cadenas de texto simples? Es el momento ideal para usar una estructura binaria similar a la que usas en el SPI para ahorrar ancho de banda en el BLE.
